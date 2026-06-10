@@ -34,7 +34,10 @@
 [Rr]elease*/
 build/
 Build/
+build-*/
 cmake-build-*/
+graph_configs/
+graph_timeline.json
 
 # CMake
 CMakeFiles/
@@ -152,4 +155,5 @@ data/
 install/
 models/
 outputs/
+graph_timeline.json
 

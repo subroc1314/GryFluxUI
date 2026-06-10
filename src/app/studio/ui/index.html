@@ -1,0 +1,1288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!-- GryFluxUI | Copyright (c) 2026 subroc1314. License: see project LICENSE. -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GryFluxUI - subroc1314</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --line: #d7dce3;
+      --line-strong: #aeb7c4;
+      --text: #1d2530;
+      --muted: #687386;
+      --accent: #157f78;
+      --accent-soft: #d8f0ed;
+      --warn: #b45d12;
+      --danger: #b42318;
+      --blue: #2456a6;
+      --shadow: 0 8px 24px rgba(26, 32, 44, 0.08);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background: var(--bg);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+    }
+
+    button {
+      height: 32px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 0 10px;
+      cursor: pointer;
+    }
+
+    button:hover { border-color: var(--line-strong); }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+    button.danger { color: var(--danger); }
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .app {
+      height: 100vh;
+      display: grid;
+      grid-template-columns: 270px minmax(460px, 1fr) 360px;
+      grid-template-rows: 48px 1fr;
+    }
+
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line);
+      background: #fff;
+    }
+
+    .brand {
+      font-weight: 700;
+      min-width: 150px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .toolbar input, .toolbar select {
+      height: 32px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 9px;
+      background: #fff;
+      min-width: 120px;
+    }
+
+    .toolbar select {
+      min-width: 150px;
+    }
+
+    .status {
+      margin-left: auto;
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    aside, main {
+      min-height: 0;
+    }
+
+    .left {
+      border-right: 1px solid var(--line);
+      background: var(--panel);
+      display: grid;
+      grid-template-rows: auto 1fr;
+      min-width: 0;
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0;
+      padding: 14px 14px 8px;
+    }
+
+    .search {
+      padding: 0 14px 12px;
+    }
+
+    .search input {
+      width: 100%;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 10px;
+    }
+
+    .palette {
+      overflow: auto;
+      padding: 0 10px 14px;
+    }
+
+    .palette-group {
+      margin-bottom: 12px;
+    }
+
+    .palette-group h3 {
+      margin: 8px 4px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .palette-item {
+      width: 100%;
+      height: auto;
+      min-height: 38px;
+      text-align: left;
+      margin: 4px 0;
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .palette-item small {
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(#edf0f4 1px, transparent 1px),
+        linear-gradient(90deg, #edf0f4 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    .canvas {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    svg.edges {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .edge {
+      fill: none;
+      stroke: #527aa3;
+      stroke-width: 2.4;
+    }
+
+    .node {
+      position: absolute;
+      width: 188px;
+      min-height: 86px;
+      background: #fff;
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .node.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow);
+    }
+
+    .node.error {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12), var(--shadow);
+    }
+
+    .node-head {
+      height: 34px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f9fafb;
+      border-bottom: 1px solid var(--line);
+      cursor: grab;
+    }
+
+    .node-title {
+      font-size: 13px;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 128px;
+    }
+
+    .node-role {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .ports {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 8px;
+    }
+
+    .port {
+      height: 24px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 0 7px;
+      font-size: 11px;
+      background: #fff;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .port.output { justify-content: flex-end; }
+    .port.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .port-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--blue);
+      flex: 0 0 auto;
+    }
+    .port span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .right {
+      border-left: 1px solid var(--line);
+      background: var(--panel);
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      min-width: 0;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tab {
+      border: 0;
+      border-radius: 0;
+      height: 40px;
+      background: #fff;
+      color: var(--muted);
+    }
+    .tab.active {
+      color: var(--text);
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .panel {
+      overflow: auto;
+      padding: 14px;
+      min-width: 0;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 9px;
+    }
+
+    .field input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      padding: 0;
+    }
+
+    .field.error input, .field.error select {
+      border-color: var(--danger);
+      box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12);
+    }
+
+    .param-meta {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .connections {
+      margin-top: 16px;
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+
+    .connections h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    .connection-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 8px;
+      min-height: 32px;
+      border-bottom: 1px solid #edf0f4;
+      font-size: 12px;
+    }
+
+    .connection-row span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .connection-row button {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+    }
+
+    textarea {
+      width: 100%;
+      height: 100%;
+      min-height: 420px;
+      resize: none;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.45;
+      color: #172033;
+    }
+
+    .panel-actions, .footer-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .footer {
+      border-top: 1px solid var(--line);
+      padding: 12px 14px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .result {
+      min-height: 56px;
+      max-height: 160px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 9px;
+      background: #fbfcfd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 980px) {
+      .app {
+        grid-template-columns: 220px 1fr;
+      }
+      .right {
+        position: fixed;
+        right: 0;
+        top: 48px;
+        bottom: 0;
+        width: min(360px, 92vw);
+        box-shadow: var(--shadow);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">GryFluxUI</div>
+      <div class="toolbar">
+        <button id="loadImage">图像示例</button>
+        <button id="loadExample">普通示例</button>
+        <button id="autoLayout">自动布局</button>
+        <button id="clearGraph" class="danger">清空</button>
+        <select id="graphSelect"></select>
+        <button id="loadSavedGraph">加载</button>
+        <input id="saveName" placeholder="图名称">
+        <button id="saveGraph">保存</button>
+        <button id="compileGraph">编译</button>
+        <button id="showCache">缓存</button>
+        <button id="clearCache">清空缓存</button>
+        <button id="validate" class="primary">校验</button>
+        <button id="run">运行</button>
+      </div>
+      <div id="status" class="status">正在加载节点...</div>
+    </header>
+
+    <aside class="left">
+      <div>
+        <div class="section-title">节点库</div>
+        <div class="search"><input id="filter" placeholder="筛选节点类型"></div>
+      </div>
+      <div id="palette" class="palette"></div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div id="canvas" class="canvas">
+        <svg id="edges" class="edges"></svg>
+      </div>
+    </main>
+
+    <aside class="right">
+      <div class="tabs">
+        <button id="tabInspector" class="tab active">属性</button>
+        <button id="tabJson" class="tab">JSON</button>
+      </div>
+      <div id="inspector" class="panel"></div>
+      <div id="jsonPanel" class="panel" hidden>
+        <textarea id="jsonText"></textarea>
+      </div>
+      <div class="footer">
+        <div class="panel-actions">
+          <button id="applyJson">应用 JSON</button>
+          <button id="syncJson">同步 JSON</button>
+          <button id="deleteSelected" class="danger">删除</button>
+        </div>
+        <div id="result" class="result">就绪。</div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // 界面状态只属于控制面，运行执行仍留在后端有向无环图调度器。
+    const state = {
+      descriptors: [],
+      nodes: [],
+      edges: [],
+      selectedNodeId: null,
+      selectedPort: null,
+      errorNodeId: null,
+      errorParamName: null,
+      activeTab: "inspector",
+      dragging: null,
+      graphs: [],
+      compiledGraphId: ""
+    };
+
+    const el = {
+      palette: document.getElementById("palette"),
+      filter: document.getElementById("filter"),
+      canvas: document.getElementById("canvas"),
+      edges: document.getElementById("edges"),
+      inspector: document.getElementById("inspector"),
+      jsonPanel: document.getElementById("jsonPanel"),
+      jsonText: document.getElementById("jsonText"),
+      result: document.getElementById("result"),
+      status: document.getElementById("status")
+    };
+
+    // 内置示例提供快速图模板，不改动用户保存的配置。
+    const imageDemo = {
+      nodes: [
+        { id: "input", type: "image.Input", role: "input", params: { width: 16, height: 16 }, x: 80, y: 100 },
+        { id: "add_const", type: "image.AddConst", role: "task", params: { delta: 10 }, x: 320, y: 100 },
+        { id: "custom_blur", type: "custom.Blur", role: "task", params: { kernel_size: 3 }, x: 560, y: 100 },
+        { id: "invert", type: "image.Invert", role: "task", params: {}, x: 800, y: 100 },
+        { id: "output", type: "image.Output", role: "output", params: { validate_expected: true, delta_before_invert: 10 }, x: 1040, y: 100 }
+      ],
+      edges: [
+        { from: "input", from_port: "image", to: "add_const", to_port: "image" },
+        { from: "add_const", from_port: "image", to: "custom_blur", to_port: "image" },
+        { from: "custom_blur", from_port: "image", to: "invert", to_port: "image" },
+        { from: "invert", from_port: "image", to: "output", to_port: "image" }
+      ]
+    };
+
+    const exampleDemo = {
+      nodes: [
+        { id: "input", type: "example.Input", role: "input", params: { delay_ms: 2 }, x: 80, y: 150 },
+        { id: "b_mul", type: "example.BMulConst", role: "task", params: {}, x: 300, y: 60 },
+        { id: "c_sub", type: "example.CSubConst", role: "task", params: { delay_ms: 2 }, x: 300, y: 180 },
+        { id: "d_mul", type: "example.DMulConst", role: "task", params: {}, x: 300, y: 300 },
+        { id: "e_div", type: "example.EDivConst", role: "task", params: { delay_ms: 2 }, x: 520, y: 40 },
+        { id: "f_mul", type: "example.FMulConst", role: "task", params: {}, x: 520, y: 160 },
+        { id: "g_add", type: "example.GAdd", role: "task", params: {}, x: 520, y: 300 },
+        { id: "h_add", type: "example.HAdd", role: "task", params: {}, x: 760, y: 160 },
+        { id: "i_add", type: "example.IAdd", role: "task", params: {}, x: 1000, y: 200 },
+        { id: "output", type: "example.Output", role: "output", params: { delay_ms: 2 }, x: 1240, y: 200 }
+      ],
+      edges: [
+        { from: "input", from_port: "out", to: "b_mul", to_port: "in" },
+        { from: "input", from_port: "out", to: "c_sub", to_port: "in" },
+        { from: "input", from_port: "out", to: "d_mul", to_port: "in" },
+        { from: "b_mul", from_port: "out", to: "e_div", to_port: "in" },
+        { from: "b_mul", from_port: "out", to: "f_mul", to_port: "in" },
+        { from: "b_mul", from_port: "out", to: "g_add", to_port: "b" },
+        { from: "c_sub", from_port: "out", to: "g_add", to_port: "c" },
+        { from: "d_mul", from_port: "out", to: "g_add", to_port: "d" },
+        { from: "e_div", from_port: "out", to: "h_add", to_port: "e" },
+        { from: "f_mul", from_port: "out", to: "h_add", to_port: "f" },
+        { from: "g_add", from_port: "out", to: "h_add", to_port: "g" },
+        { from: "h_add", from_port: "out", to: "i_add", to_port: "h" },
+        { from: "d_mul", from_port: "out", to: "i_add", to_port: "d" },
+        { from: "i_add", from_port: "out", to: "output", to_port: "in" }
+      ]
+    };
+
+    function descriptor(type) {
+      return state.descriptors.find(d => d.type === type) || { inputs: [], outputs: [], params: [], display_name: type, category: "未知" };
+    }
+
+    function nodeById(id) {
+      return state.nodes.find(n => n.id === id);
+    }
+
+    function portDescriptor(nodeId, portName, kind) {
+      const node = nodeById(nodeId);
+      if (!node) return null;
+      const ports = kind === "input" ? descriptor(node.type).inputs : descriptor(node.type).outputs;
+      return (ports || []).find(port => port.name === portName) || null;
+    }
+
+    function portTypesCompatible(fromPort, toPort) {
+      if (!fromPort || !toPort) return false;
+      return fromPort.type === "Any" || toPort.type === "Any" || fromPort.type === toPort.type;
+    }
+
+    function defaultValue(param) {
+      if (Object.prototype.hasOwnProperty.call(param, "default")) return param.default;
+      if (param.type === "int" || param.type === "float") return 0;
+      if (param.type === "bool") return false;
+      return "";
+    }
+
+    function defaultParams(desc) {
+      const params = {};
+      (desc.params || []).forEach(param => params[param.name] = defaultValue(param));
+      return params;
+    }
+
+    function roleForType(type) {
+      if (type.endsWith(".Input")) return "input";
+      if (type.endsWith(".Output")) return "output";
+      return "task";
+    }
+
+    function uniqueId(type) {
+      const base = type.split(".").pop().replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+      let id = base || "node";
+      let i = 1;
+      while (nodeById(id)) id = `${base}_${i++}`;
+      return id;
+    }
+
+    // 将画布序列化为图编译器消费的配置合约。
+    function graphConfig() {
+      return {
+        nodes: state.nodes.map(n => ({
+          id: n.id,
+          type: n.type,
+          role: n.role,
+          params: n.params || {},
+          x: Math.round(n.x || 0),
+          y: Math.round(n.y || 0)
+        })),
+        edges: state.edges.map(e => ({
+          from: e.from,
+          from_port: e.from_port,
+          to: e.to,
+          to_port: e.to_port
+        }))
+      };
+    }
+
+    function loadGraph(graph) {
+      state.nodes = graph.nodes.map(n => ({ x: 80, y: 80, params: {}, ...n }));
+      state.edges = graph.edges.map(e => ({ ...e }));
+      state.selectedNodeId = state.nodes[0] ? state.nodes[0].id : null;
+      state.selectedPort = null;
+      state.errorNodeId = null;
+      state.errorParamName = null;
+      invalidateCompiledGraph();
+      render();
+    }
+
+    function invalidateCompiledGraph() {
+      state.compiledGraphId = "";
+    }
+
+    async function refreshGraphList(preferredName = "") {
+      try {
+        const response = await fetch("/api/graphs");
+        const data = await response.json();
+        state.graphs = data.graphs || [];
+        const select = document.getElementById("graphSelect");
+        select.innerHTML = state.graphs.map(g => `<option value="${escapeAttr(g.name)}">${escapeHtml(g.name)} (${escapeHtml(g.source)})</option>`).join("");
+        if (preferredName && state.graphs.some(g => g.name === preferredName)) {
+          select.value = preferredName;
+        }
+      } catch (err) {
+        setResult(`刷新图列表失败：${err.message}`, true);
+      }
+    }
+
+    async function loadGraphFromServer() {
+      const select = document.getElementById("graphSelect");
+      const name = select.value;
+      if (!name) return;
+      try {
+        const response = await fetch(`/api/graphs/load/${encodeURIComponent(name)}`);
+        if (!response.ok) throw new Error(await response.text());
+        const graph = await response.json();
+        loadGraph({
+          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
+          edges: graph.edges || []
+        });
+        document.getElementById("saveName").value = name;
+        setResult(`已加载 ${name}。`);
+      } catch (err) {
+        setResult(`加载失败：${err.message}`, true);
+      }
+    }
+
+    async function saveGraphToServer() {
+      const nameInput = document.getElementById("saveName");
+      const name = nameInput.value.trim();
+      if (!name) {
+        setResult("保存失败：需要填写图名称。", true);
+        return;
+      }
+      state.errorNodeId = null;
+      state.errorParamName = null;
+      renderNodes();
+      try {
+        const response = await fetch(`/api/graphs/save/${encodeURIComponent(name)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphConfig(), null, 2)
+        });
+        const data = await response.json();
+        if (!data.ok) {
+          handleApiResult(data);
+          setResult(JSON.stringify(data, null, 2), true);
+          return;
+        }
+        await refreshGraphList(data.name);
+        setResult(JSON.stringify(data, null, 2));
+      } catch (err) {
+        setResult(`保存失败：${err.message}`, true);
+      }
+    }
+
+    function addNode(type) {
+      const desc = descriptor(type);
+      const rect = el.canvas.getBoundingClientRect();
+      const node = {
+        id: uniqueId(type),
+        type,
+        role: roleForType(type),
+        params: defaultParams(desc),
+        x: Math.max(40, rect.width / 2 - 94),
+        y: Math.max(40, rect.height / 2 - 43)
+      };
+      state.nodes.push(node);
+      state.selectedNodeId = node.id;
+      invalidateCompiledGraph();
+      render();
+    }
+
+    function deleteSelected() {
+      if (!state.selectedNodeId) return;
+      const id = state.selectedNodeId;
+      state.nodes = state.nodes.filter(n => n.id !== id);
+      state.edges = state.edges.filter(e => e.from !== id && e.to !== id);
+      state.selectedNodeId = null;
+      state.selectedPort = null;
+      invalidateCompiledGraph();
+      render();
+    }
+
+    function autoLayout() {
+      const indegree = new Map(state.nodes.map(n => [n.id, 0]));
+      state.edges.forEach(e => indegree.set(e.to, (indegree.get(e.to) || 0) + 1));
+      const level = new Map();
+      const ready = state.nodes.filter(n => (indegree.get(n.id) || 0) === 0).map(n => n.id);
+      ready.forEach(id => level.set(id, 0));
+      while (ready.length) {
+        const id = ready.shift();
+        const nextLevel = (level.get(id) || 0) + 1;
+        state.edges.filter(e => e.from === id).forEach(e => {
+          if (!level.has(e.to) || level.get(e.to) < nextLevel) level.set(e.to, nextLevel);
+          indegree.set(e.to, (indegree.get(e.to) || 1) - 1);
+          if (indegree.get(e.to) === 0) ready.push(e.to);
+        });
+      }
+      const groups = new Map();
+      state.nodes.forEach(n => {
+        const l = level.get(n.id) || 0;
+        if (!groups.has(l)) groups.set(l, []);
+        groups.get(l).push(n);
+      });
+      [...groups.entries()].forEach(([l, nodes]) => {
+        nodes.forEach((n, i) => {
+          n.x = 70 + l * 240;
+          n.y = 70 + i * 125;
+        });
+      });
+      render();
+    }
+
+    // 渲染函数根据当前状态重建可见编辑器。
+    function renderPalette() {
+      const filter = el.filter.value.trim().toLowerCase();
+      const groups = new Map();
+      state.descriptors
+        .filter(d => !filter || d.type.toLowerCase().includes(filter) || d.display_name.toLowerCase().includes(filter))
+        .forEach(d => {
+          const category = d.category || "其他";
+          if (!groups.has(category)) groups.set(category, []);
+          groups.get(category).push(d);
+        });
+
+      el.palette.innerHTML = "";
+      [...groups.entries()].forEach(([category, items]) => {
+        const group = document.createElement("div");
+        group.className = "palette-group";
+        group.innerHTML = `<h3>${escapeHtml(category)}</h3>`;
+        items.forEach(d => {
+          const button = document.createElement("button");
+          button.className = "palette-item";
+          button.innerHTML = `<span>${escapeHtml(d.display_name)}</span><small>${escapeHtml(d.type)}</small>`;
+          button.onclick = () => addNode(d.type);
+          group.appendChild(button);
+        });
+        el.palette.appendChild(group);
+      });
+    }
+
+    function renderNodes() {
+      [...el.canvas.querySelectorAll(".node")].forEach(node => node.remove());
+      state.nodes.forEach(n => {
+        const desc = descriptor(n.type);
+        const node = document.createElement("div");
+        node.className = "node";
+        if (state.selectedNodeId === n.id) node.classList.add("selected");
+        if (state.errorNodeId === n.id) node.classList.add("error");
+        node.style.left = `${n.x}px`;
+        node.style.top = `${n.y}px`;
+        node.dataset.nodeId = n.id;
+
+        const inputs = (desc.inputs || []).map(p => portMarkup(n.id, p, "input")).join("");
+        const outputs = (desc.outputs || []).map(p => portMarkup(n.id, p, "output")).join("");
+        node.innerHTML = `
+          <div class="node-head">
+            <div class="node-title" title="${escapeAttr(n.type)}">${escapeHtml(desc.display_name || n.type)}</div>
+            <div class="node-role">${escapeHtml(n.role)}</div>
+          </div>
+          <div class="ports">
+            <div>${inputs}</div>
+            <div>${outputs}</div>
+          </div>
+        `;
+
+        node.querySelector(".node-head").addEventListener("mousedown", ev => startDrag(ev, n.id));
+        node.addEventListener("mousedown", () => {
+          state.selectedNodeId = n.id;
+          renderInspector();
+          markSelection();
+        });
+        node.querySelectorAll(".port").forEach(port => {
+          port.addEventListener("mousedown", ev => ev.stopPropagation());
+          port.addEventListener("click", ev => {
+            ev.stopPropagation();
+            handlePortClick(port.dataset.nodeId, port.dataset.portName, port.dataset.kind);
+          });
+        });
+        el.canvas.appendChild(node);
+      });
+    }
+
+    function portMarkup(nodeId, port, kind) {
+      const active = state.selectedPort &&
+        state.selectedPort.nodeId === nodeId &&
+        state.selectedPort.portName === port.name &&
+        state.selectedPort.kind === kind;
+      const dot = `<i class="port-dot"></i>`;
+      const label = `<span title="${escapeAttr(port.type)}">${escapeHtml(port.name)}</span>`;
+      return `<div class="port ${kind} ${active ? "active" : ""}" data-kind="${kind}" data-node-id="${escapeAttr(nodeId)}" data-port-name="${escapeAttr(port.name)}">${kind === "input" ? dot + label : label + dot}</div>`;
+    }
+
+    function handlePortClick(nodeId, portName, kind) {
+      if (kind === "output") {
+        state.selectedPort = { nodeId, portName, kind };
+        renderNodes();
+        return;
+      }
+      if (kind === "input" && state.selectedPort && state.selectedPort.kind === "output") {
+        const fromPort = portDescriptor(state.selectedPort.nodeId, state.selectedPort.portName, "output");
+        const toPort = portDescriptor(nodeId, portName, "input");
+        if (!portTypesCompatible(fromPort, toPort)) {
+          setResult(`无法连接 ${state.selectedPort.nodeId}.${state.selectedPort.portName} (${fromPort ? fromPort.type : "未知"}) 到 ${nodeId}.${portName} (${toPort ? toPort.type : "未知"})。`, true);
+          state.selectedPort = null;
+          renderNodes();
+          return;
+        }
+
+        const edge = {
+          from: state.selectedPort.nodeId,
+          from_port: state.selectedPort.portName,
+          to: nodeId,
+          to_port: portName
+        };
+        const exists = state.edges.some(e => e.from === edge.from && e.from_port === edge.from_port && e.to === edge.to && e.to_port === edge.to_port);
+        if (!exists) {
+          if (!toPort.variadic) {
+            state.edges = state.edges.filter(e => !(e.to === edge.to && e.to_port === edge.to_port));
+          }
+          state.edges.push(edge);
+        }
+        state.selectedPort = null;
+        invalidateCompiledGraph();
+        render();
+      }
+    }
+
+    function removeEdge(index) {
+      if (index < 0 || index >= state.edges.length) return;
+      state.edges.splice(index, 1);
+      invalidateCompiledGraph();
+      render();
+    }
+
+    function renderEdges() {
+      const paths = state.edges.map(e => {
+        const from = portCenter(e.from, e.from_port, "output");
+        const to = portCenter(e.to, e.to_port, "input");
+        if (!from || !to) return "";
+        const dx = Math.max(70, Math.abs(to.x - from.x) * 0.45);
+        const d = `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+        return `<path class="edge" d="${d}"></path>`;
+      }).join("");
+      el.edges.innerHTML = paths;
+    }
+
+    function portCenter(nodeId, portName, kind) {
+      const selector = `.port[data-node-id="${cssEscape(nodeId)}"][data-port-name="${cssEscape(portName)}"][data-kind="${kind}"]`;
+      const port = el.canvas.querySelector(selector);
+      if (!port) return null;
+      const portRect = port.getBoundingClientRect();
+      const canvasRect = el.canvas.getBoundingClientRect();
+      return {
+        x: portRect.left - canvasRect.left + (kind === "output" ? portRect.width : 0),
+        y: portRect.top - canvasRect.top + portRect.height / 2
+      };
+    }
+
+    function renderInspector() {
+      if (state.activeTab !== "inspector") return;
+      const node = nodeById(state.selectedNodeId);
+      if (!node) {
+        el.inspector.innerHTML = `<div class="hint">请选择一个节点，或从节点库添加新节点。</div>`;
+        return;
+      }
+      const desc = descriptor(node.type);
+      const params = (desc.params || []).map(param => {
+        const value = node.params && Object.prototype.hasOwnProperty.call(node.params, param.name)
+          ? node.params[param.name]
+          : defaultValue(param);
+        const isError = state.errorNodeId === node.id && state.errorParamName === param.name;
+        return `
+          <div class="field ${isError ? "error" : ""}">
+            <label>${escapeHtml(param.name)} (${escapeHtml(param.type)})</label>
+            ${paramInputMarkup(param, value)}
+            ${paramMetaMarkup(param)}
+          </div>
+        `;
+      }).join("");
+
+      el.inspector.innerHTML = `
+        <div class="field">
+          <label>节点 ID</label>
+          <input id="nodeIdInput" value="${escapeAttr(node.id)}">
+        </div>
+        <div class="field">
+          <label>类型</label>
+          <input value="${escapeAttr(node.type)}" disabled>
+        </div>
+        <div class="field">
+          <label>角色</label>
+          <select id="nodeRoleInput">
+            ${["input", "task", "output"].map(role => `<option value="${role}" ${node.role === role ? "selected" : ""}>${role}</option>`).join("")}
+          </select>
+        </div>
+        ${params || `<div class="hint">当前节点没有可编辑参数。</div>`}
+        ${connectionsMarkup(node.id)}
+      `;
+
+      document.getElementById("nodeIdInput").onchange = ev => renameNode(node.id, ev.target.value.trim());
+      document.getElementById("nodeRoleInput").onchange = ev => {
+        node.role = ev.target.value;
+        invalidateCompiledGraph();
+        render();
+      };
+      el.inspector.querySelectorAll("[data-param]").forEach(input => {
+        input.onchange = () => {
+          const param = (desc.params || []).find(p => p.name === input.dataset.param);
+          node.params[input.dataset.param] = readParamInputValue(input, param ? param.type : "string");
+          state.errorParamName = null;
+          invalidateCompiledGraph();
+          syncJson();
+        };
+      });
+      el.inspector.querySelectorAll("[data-remove-edge]").forEach(button => {
+        button.onclick = () => removeEdge(Number.parseInt(button.dataset.removeEdge, 10));
+      });
+    }
+
+    function connectionsMarkup(nodeId) {
+      const rows = state.edges
+        .map((edge, index) => ({ edge, index }))
+        .filter(item => item.edge.from === nodeId || item.edge.to === nodeId)
+        .map(({ edge, index }) => {
+          const label = `${edge.from}.${edge.from_port} -> ${edge.to}.${edge.to_port}`;
+          return `
+            <div class="connection-row">
+              <span title="${escapeAttr(label)}">${escapeHtml(label)}</span>
+              <button class="danger" data-remove-edge="${index}" title="删除连线">x</button>
+            </div>
+          `;
+        })
+        .join("");
+
+      return `
+        <div class="connections">
+          <h3>连线</h3>
+          ${rows || `<div class="hint">暂无连线。</div>`}
+        </div>
+      `;
+    }
+
+    function paramInputMarkup(param, value) {
+      const name = escapeAttr(param.name);
+      const common = `data-param="${name}"`;
+      if (param.type === "bool") {
+        return `<input type="checkbox" ${common} ${value ? "checked" : ""}>`;
+      }
+      if (param.type === "int" || param.type === "float") {
+        const step = param.type === "int" ? "1" : "any";
+        const min = Object.prototype.hasOwnProperty.call(param, "min") ? ` min="${escapeAttr(param.min)}"` : "";
+        const max = Object.prototype.hasOwnProperty.call(param, "max") ? ` max="${escapeAttr(param.max)}"` : "";
+        return `<input type="number" step="${step}"${min}${max} ${common} value="${escapeAttr(String(value))}">`;
+      }
+      return `<input type="text" ${common} value="${escapeAttr(Array.isArray(value) ? value.join(",") : String(value))}">`;
+    }
+
+    function paramMetaMarkup(param) {
+      const parts = [];
+      if (Object.prototype.hasOwnProperty.call(param, "default")) parts.push(`默认 ${param.default}`);
+      if (Object.prototype.hasOwnProperty.call(param, "min") || Object.prototype.hasOwnProperty.call(param, "max")) {
+        parts.push(`范围 ${param.min ?? "-inf"}..${param.max ?? "inf"}`);
+      }
+      return parts.length ? `<div class="param-meta">${escapeHtml(parts.join(" · "))}</div>` : "";
+    }
+
+    function renameNode(oldId, newId) {
+      if (!newId || oldId === newId || nodeById(newId)) {
+        renderInspector();
+        return;
+      }
+      const node = nodeById(oldId);
+      node.id = newId;
+      state.edges.forEach(e => {
+        if (e.from === oldId) e.from = newId;
+        if (e.to === oldId) e.to = newId;
+      });
+      state.selectedNodeId = newId;
+      invalidateCompiledGraph();
+      render();
+    }
+
+    function parseParamValue(value, type) {
+      if (type === "int") return Number.parseInt(value || "0", 10);
+      if (type === "float") return Number.parseFloat(value || "0");
+      if (type === "bool") return value === "true" || value === "1";
+      if (type === "float_list") return value.split(",").map(v => Number.parseFloat(v.trim())).filter(v => !Number.isNaN(v));
+      if (type === "string_list") return value.split(",").map(v => v.trim()).filter(Boolean);
+      return value;
+    }
+
+    function readParamInputValue(input, type) {
+      if (type === "bool") return input.checked;
+      return parseParamValue(input.value, type);
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.getElementById("tabInspector").classList.toggle("active", tab === "inspector");
+      document.getElementById("tabJson").classList.toggle("active", tab === "json");
+      el.inspector.hidden = tab !== "inspector";
+      el.jsonPanel.hidden = tab !== "json";
+      if (tab === "json") syncJson();
+      renderInspector();
+    }
+
+    function syncJson() {
+      el.jsonText.value = JSON.stringify(graphConfig(), null, 2);
+    }
+
+    function applyJson() {
+      try {
+        const graph = JSON.parse(el.jsonText.value);
+        loadGraph({
+          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
+          edges: graph.edges || []
+        });
+        setResult("JSON 已应用。");
+      } catch (err) {
+        setResult(`JSON 解析失败：${err.message}`, true);
+      }
+    }
+
+    // 接口调用把图配置发送给后端，用于校验、编译和执行。
+    async function apiPost(path) {
+      state.errorNodeId = null;
+      state.errorParamName = null;
+      renderNodes();
+      setResult("请求中...");
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(graphConfig())
+      });
+      const data = await response.json();
+      handleApiResult(data);
+      setResult(JSON.stringify(data, null, 2), !data.ok);
+    }
+
+    async function compileGraph(showResult = true) {
+      state.errorNodeId = null;
+      state.errorParamName = null;
+      renderNodes();
+      if (showResult) setResult("正在编译...");
+      const response = await fetch("/api/graphs/compile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(graphConfig())
+      });
+      const data = await response.json();
+      if (!data.ok) {
+        state.compiledGraphId = "";
+        handleApiResult(data);
+        setResult(JSON.stringify(data, null, 2), true);
+        return null;
+      }
+      state.compiledGraphId = data.graph_id;
+      if (showResult) setResult(JSON.stringify(data, null, 2));
+      return data;
+    }
+
+    async function showCompiledCache() {
+      try {
+        const response = await fetch("/api/graphs/compiled");
+        const data = await response.json();
+        setResult(JSON.stringify(data, null, 2), !data.ok);
+      } catch (err) {
+        setResult(`查询缓存失败：${err.message}`, true);
+      }
+    }
+
+    async function clearCompiledCache() {
+      try {
+        const response = await fetch("/api/graphs/compiled/clear", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" }
+        });
+        const data = await response.json();
+        state.compiledGraphId = "";
+        setResult(JSON.stringify(data, null, 2), !data.ok);
+        render();
+      } catch (err) {
+        setResult(`清空缓存失败：${err.message}`, true);
+      }
+    }
+
+    async function runGraph() {
+      let graphId = state.compiledGraphId;
+      if (!graphId) {
+        const compiled = await compileGraph(false);
+        if (!compiled) return;
+        graphId = compiled.graph_id;
+      }
+
+      setResult(`正在运行 ${graphId}...`);
+      const response = await fetch(`/api/pipeline/run/${encodeURIComponent(graphId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
+      });
+      const data = await response.json();
+      setResult(JSON.stringify(data, null, 2), !data.ok);
+    }
+
+    function handleApiResult(data) {
+      if (data.ok) {
+        state.errorNodeId = null;
+        state.errorParamName = null;
+        renderNodes();
+        renderInspector();
+        return;
+      }
+      state.errorNodeId = data.node || null;
+      state.errorParamName = data.param || null;
+      if (state.errorNodeId && nodeById(state.errorNodeId)) {
+        state.selectedNodeId = state.errorNodeId;
+        switchTab("inspector");
+      } else {
+        renderNodes();
+        renderInspector();
+      }
+    }
+
+    function setResult(text, isError = false) {
+      el.result.textContent = text;
+      el.result.style.borderColor = isError ? "rgba(180, 35, 24, 0.55)" : "var(--line)";
+    }
+
+    function startDrag(ev, nodeId) {
+      const node = nodeById(nodeId);
+      state.dragging = { nodeId, startX: ev.clientX, startY: ev.clientY, nodeX: node.x, nodeY: node.y };
+      state.selectedNodeId = nodeId;
+      renderInspector();
+      markSelection();
+      ev.preventDefault();
+    }
+
+    window.addEventListener("mousemove", ev => {
+      if (!state.dragging) return;
+      const node = nodeById(state.dragging.nodeId);
+      node.x = Math.max(0, state.dragging.nodeX + ev.clientX - state.dragging.startX);
+      node.y = Math.max(0, state.dragging.nodeY + ev.clientY - state.dragging.startY);
+      const domNode = el.canvas.querySelector(`.node[data-node-id="${cssEscape(node.id)}"]`);
+      if (domNode) {
+        domNode.style.left = `${node.x}px`;
+        domNode.style.top = `${node.y}px`;
+      }
+      renderEdges();
+    });
+    window.addEventListener("mouseup", () => state.dragging = null);
+    window.addEventListener("resize", renderEdges);
+
+    function markSelection() {
+      el.canvas.querySelectorAll(".node").forEach(node => {
+        node.classList.toggle("selected", node.dataset.nodeId === state.selectedNodeId);
+      });
+    }
+
+    function render() {
+      renderPalette();
+      renderNodes();
+      renderEdges();
+      renderInspector();
+      syncJson();
+      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
+    }
+
+    function escapeHtml(value) {
+      return String(value).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" }[ch]));
+    }
+    function escapeAttr(value) {
+      return escapeHtml(value);
+    }
+    function cssEscape(value) {
+      if (window.CSS && CSS.escape) return CSS.escape(value);
+      return String(value).replace(/["\\]/g, "\\$&");
+    }
+
+    document.getElementById("loadImage").onclick = () => loadGraph(imageDemo);
+    document.getElementById("loadExample").onclick = () => loadGraph(exampleDemo);
+    document.getElementById("autoLayout").onclick = autoLayout;
+    document.getElementById("clearGraph").onclick = () => loadGraph({ nodes: [], edges: [] });
+    document.getElementById("loadSavedGraph").onclick = loadGraphFromServer;
+    document.getElementById("saveGraph").onclick = saveGraphToServer;
+    document.getElementById("compileGraph").onclick = () => compileGraph(true);
+    document.getElementById("showCache").onclick = showCompiledCache;
+    document.getElementById("clearCache").onclick = clearCompiledCache;
+    document.getElementById("validate").onclick = () => apiPost("/api/graphs/validate");
+    document.getElementById("run").onclick = runGraph;
+    document.getElementById("deleteSelected").onclick = deleteSelected;
+    document.getElementById("applyJson").onclick = applyJson;
+    document.getElementById("syncJson").onclick = syncJson;
+    document.getElementById("tabInspector").onclick = () => switchTab("inspector");
+    document.getElementById("tabJson").onclick = () => switchTab("json");
+    el.filter.oninput = renderPalette;
+
+    fetch("/api/nodes")
+      .then(r => r.json())
+      .then(data => {
+        state.descriptors = data.nodes || [];
+        const hasImage = state.descriptors.some(d => d.type === "image.Input");
+        loadGraph(hasImage ? imageDemo : exampleDemo);
+        refreshGraphList();
+        setResult("就绪。");
+      })
+      .catch(err => {
+        el.status.textContent = "API 不可用";
+        setResult(`加载节点库失败：${err.message}`, true);
+        render();
+      });
+  </script>
+</body>
+</html>

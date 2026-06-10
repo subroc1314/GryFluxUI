@@ -38,7 +38,9 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 
 # Build options
-option(BUILD_EXAMPLE "Build the example application" ON)
+option(BUILD_EXAMPLE "Install example graph JSON files" ON)
+option(BUILD_STUDIO "Build the GryFlux Studio API/UI application" ON)
+option(GRYFLUX_WITH_OPENCV "Enable OpenCV-backed image slots and examples" OFF)
 
 # Apply common compile flags
 set_common_compile_flags()
@@ -61,11 +63,22 @@ target_include_directories(project_includes INTERFACE
     ${COMMON_HEADER_DIRS}
 )
 
+if(GRYFLUX_WITH_OPENCV)
+    find_package(OpenCV REQUIRED)
+    target_compile_definitions(project_includes INTERFACE GRYFLUX_WITH_OPENCV)
+    target_include_directories(project_includes INTERFACE ${OpenCV_INCLUDE_DIRS})
+    message(STATUS "OpenCV image slot support enabled: ${OpenCV_VERSION}")
+endif()
+
 # Dynamic libraries setup
 set(dynamic_libs 
   pthread 
   project_includes
 )
+
+if(GRYFLUX_WITH_OPENCV)
+    list(APPEND dynamic_libs ${OpenCV_LIBS})
+endif()
 
 # Link filesystem library for GCC < 9
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS 9.0)
@@ -79,6 +92,9 @@ aux_source_directory(${PROJECT_SOURCE_DIR}/src/framework SRC_DIR)
 aux_source_directory(${PROJECT_SOURCE_DIR}/src/utils SRC_DIR)
 
 # Add subdirectories
+if(BUILD_STUDIO)
+    add_subdirectory(src/node_library)
+endif()
 add_subdirectory(src/app)
 
 if(BUILD_TEST)

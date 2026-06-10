@@ -1,0 +1,152 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "type": "example.Input",
+      "role": "input",
+      "params": {
+        "delay_ms": 2
+      }
+    },
+    {
+      "id": "b_mul",
+      "type": "example.BMulConst",
+      "role": "task"
+    },
+    {
+      "id": "c_sub",
+      "type": "example.CSubConst",
+      "role": "task",
+      "params": {
+        "delay_ms": 2
+      }
+    },
+    {
+      "id": "d_mul",
+      "type": "example.DMulConst",
+      "role": "task"
+    },
+    {
+      "id": "e_div",
+      "type": "example.EDivConst",
+      "role": "task",
+      "params": {
+        "delay_ms": 2
+      }
+    },
+    {
+      "id": "f_mul",
+      "type": "example.FMulConst",
+      "role": "task"
+    },
+    {
+      "id": "g_add",
+      "type": "example.GAdd",
+      "role": "task"
+    },
+    {
+      "id": "h_add",
+      "type": "example.HAdd",
+      "role": "task"
+    },
+    {
+      "id": "i_add",
+      "type": "example.IAdd",
+      "role": "task"
+    },
+    {
+      "id": "output",
+      "type": "example.Output",
+      "role": "output",
+      "params": {
+        "delay_ms": 2
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "input",
+      "from_port": "out",
+      "to": "b_mul",
+      "to_port": "in"
+    },
+    {
+      "from": "input",
+      "from_port": "out",
+      "to": "c_sub",
+      "to_port": "in"
+    },
+    {
+      "from": "input",
+      "from_port": "out",
+      "to": "d_mul",
+      "to_port": "in"
+    },
+    {
+      "from": "b_mul",
+      "from_port": "out",
+      "to": "e_div",
+      "to_port": "in"
+    },
+    {
+      "from": "b_mul",
+      "from_port": "out",
+      "to": "f_mul",
+      "to_port": "in"
+    },
+    {
+      "from": "b_mul",
+      "from_port": "out",
+      "to": "g_add",
+      "to_port": "b"
+    },
+    {
+      "from": "c_sub",
+      "from_port": "out",
+      "to": "g_add",
+      "to_port": "c"
+    },
+    {
+      "from": "d_mul",
+      "from_port": "out",
+      "to": "g_add",
+      "to_port": "d"
+    },
+    {
+      "from": "e_div",
+      "from_port": "out",
+      "to": "h_add",
+      "to_port": "e"
+    },
+    {
+      "from": "f_mul",
+      "from_port": "out",
+      "to": "h_add",
+      "to_port": "f"
+    },
+    {
+      "from": "g_add",
+      "from_port": "out",
+      "to": "h_add",
+      "to_port": "g"
+    },
+    {
+      "from": "h_add",
+      "from_port": "out",
+      "to": "i_add",
+      "to_port": "h"
+    },
+    {
+      "from": "d_mul",
+      "from_port": "out",
+      "to": "i_add",
+      "to_port": "d"
+    },
+    {
+      "from": "i_add",
+      "from_port": "out",
+      "to": "output",
+      "to_port": "in"
+    }
+  ]
+}

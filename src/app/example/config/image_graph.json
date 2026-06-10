@@ -1,0 +1,69 @@
+{
+  "nodes": [
+    {
+      "id": "input",
+      "type": "image.Input",
+      "role": "input",
+      "params": {
+        "width": 16,
+        "height": 16
+      }
+    },
+    {
+      "id": "add_const",
+      "type": "image.AddConst",
+      "role": "task",
+      "params": {
+        "delta": 10
+      }
+    },
+    {
+      "id": "invert",
+      "type": "image.Invert",
+      "role": "task"
+    },
+    {
+      "id": "custom_blur",
+      "type": "custom.Blur",
+      "role": "task",
+      "params": {
+        "kernel_size": 3
+      }
+    },
+    {
+      "id": "output",
+      "type": "image.Output",
+      "role": "output",
+      "params": {
+        "validate_expected": true,
+        "delta_before_invert": 10
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "input",
+      "from_port": "image",
+      "to": "add_const",
+      "to_port": "image"
+    },
+    {
+      "from": "add_const",
+      "from_port": "image",
+      "to": "custom_blur",
+      "to_port": "image"
+    },
+    {
+      "from": "custom_blur",
+      "from_port": "image",
+      "to": "invert",
+      "to_port": "image"
+    },
+    {
+      "from": "invert",
+      "from_port": "image",
+      "to": "output",
+      "to_port": "image"
+    }
+  ]
+}
