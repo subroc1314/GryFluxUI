@@ -28,7 +28,8 @@ struct NodeDescriptor
     std::string type;
     std::string displayName;
     std::string category;
-    std::string resourceTypeName;
+    // 空字符串表示节点不需要 Context；非空值是实现必须满足的逻辑契约。
+    std::string contextContract;
     bool stateful = false;
     std::vector<PortDesc> inputs;
     std::vector<PortDesc> outputs;

@@ -12,5 +12,15 @@ target_include_directories(gryflux_studio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+if(BUILD_STUDIO)
+    target_compile_definitions(gryflux_studio PRIVATE GRYFLUX_ENABLE_UI=1)
+    message(STATUS "GryFlux HTTP/UI mode enabled")
+else()
+    target_compile_definitions(gryflux_studio PRIVATE GRYFLUX_ENABLE_UI=0)
+    message(STATUS "GryFlux headless-only executable enabled")
+endif()
+
 install(TARGETS gryflux_studio DESTINATION bin)
-install(FILES ui/index.html DESTINATION share/gryflux/studio/ui)
+if(BUILD_STUDIO)
+    install(FILES ui/index.html ui/profiler.html DESTINATION share/gryflux/studio/ui)
+endif()

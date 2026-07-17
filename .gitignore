@@ -38,6 +38,8 @@ build-*/
 cmake-build-*/
 graph_configs/
 graph_timeline.json
+profiler_snapshots/
+run/
 
 # CMake
 CMakeFiles/

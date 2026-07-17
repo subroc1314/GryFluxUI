@@ -1,11 +1,11 @@
 #pragma once
 
 /*************************************************************************************************************************
- * GryFluxUI - 图像示例节点
+ * GryFluxUI - 自定义图像节点
  * Copyright (c) 2026 subroc1314. See project LICENSE.
  *************************************************************************************************************************/
 
 #include "framework/node_registry.h"
 
-// 注册 image_graph.json 使用的内置 cv::Mat 演示节点。
-void registerImageExampleNodes(GryFlux::NodeRegistry &registry);
+// 演示用户自定义 cv::Mat 节点如何进入图像示例节点库。
+void registerCustomImageNodes(GryFlux::NodeRegistry &registry);

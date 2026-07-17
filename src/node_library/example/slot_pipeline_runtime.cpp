@@ -1,12 +1,11 @@
 /*************************************************************************************************************************
- * GryFluxUI - 图像管线运行封装
+ * GryFluxUI - 类型化 SlotPacket 管线运行封装
  * Copyright (c) 2026 subroc1314. See project LICENSE.
  *************************************************************************************************************************/
 
-#include "image_pipeline_runtime.h"
+#include "slot_pipeline_runtime.h"
 
 #include "framework/pipeline_runtime.h"
-#include "framework/resource_pool.h"
 #include "framework/slot_packet.h"
 
 #include <cstdint>
@@ -17,10 +16,10 @@
 namespace
 {
 
-class SlotImageSource : public GryFlux::DataSource
+class SlotPacketSource : public GryFlux::DataSource
 {
 public:
-    SlotImageSource(size_t packetCount, GryFlux::SlotCounts counts)
+    SlotPacketSource(size_t packetCount, GryFlux::SlotCounts counts)
         : packetCount_(packetCount), counts_(counts)
     {
     }
@@ -72,46 +71,46 @@ private:
 
 } // 匿名命名空间
 
-ImagePipelineRunResult runImagePipelineFromCompiled(const GryFlux::NodeRegistry &registry,
-                                                    const GryFlux::CompiledGraph &compiled,
-                                                    size_t packetCount)
+SlotPipelineRunResult runSlotPipelineFromCompiled(const GryFlux::NodeRegistry &registry,
+                                                  const GryFlux::ContextRegistry &contextRegistry,
+                                                  const GryFlux::CompiledGraph &compiled,
+                                                  size_t packetCount)
 {
-    constexpr size_t kThreadPoolSize = 4;
-    constexpr size_t kMaxActivePackets = 4;
-
     auto consumer = std::make_shared<CountingConsumer>();
 
     GryFlux::PipelineComponents components;
-    components.source = std::make_shared<SlotImageSource>(packetCount, compiled.slotCounts);
-    components.resourcePool = std::make_shared<GryFlux::ResourcePool>();
+    components.source = std::make_shared<SlotPacketSource>(packetCount, compiled.slotCounts);
+    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes);
     components.consumer = consumer;
     components.packetCount = packetCount;
 
-    GryFlux::PipelineRuntime runtime(registry);
+    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
     auto stats = runtime.runCompiled(compiled,
                                      std::move(components),
-                                     GryFlux::PipelineRunOptions{kThreadPoolSize, kMaxActivePackets});
+                                     GryFlux::PipelineRunOptions{compiled.runtime.threadPoolSize,
+                                                                 compiled.runtime.maxActivePackets});
 
-    ImagePipelineRunResult result;
+    SlotPipelineRunResult result;
     result.packets = packetCount;
     result.consumed = consumer->consumed();
     result.failed = consumer->failed();
-    result.imageSlots = compiled.slotCounts.images;
+    result.slotCounts = compiled.slotCounts;
     result.durationMs = stats.durationMs;
     result.throughputPps = stats.throughputPps;
     return result;
 }
 
-ImagePipelineRunResult runImagePipelineFromJson(const GryFlux::NodeRegistry &registry,
-                                                const std::string &graphJson,
-                                                size_t packetCount)
+SlotPipelineRunResult runSlotPipelineFromJson(const GryFlux::NodeRegistry &registry,
+                                              const GryFlux::ContextRegistry &contextRegistry,
+                                              const std::string &graphJson,
+                                              size_t packetCount)
 {
-    GryFlux::PipelineRuntime runtime(registry);
+    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
     auto compiled = runtime.compileJson(graphJson);
-    return runImagePipelineFromCompiled(registry, compiled, packetCount);
+    return runSlotPipelineFromCompiled(registry, contextRegistry, compiled, packetCount);
 }
 
-std::string imagePipelineRunResultToJson(const ImagePipelineRunResult &result)
+std::string slotPipelineRunResultToJson(const SlotPipelineRunResult &result)
 {
     std::ostringstream out;
     out << "{";
@@ -119,7 +118,14 @@ std::string imagePipelineRunResultToJson(const ImagePipelineRunResult &result)
     out << "\"packets\": " << result.packets << ", ";
     out << "\"consumed\": " << result.consumed << ", ";
     out << "\"failed\": " << result.failed << ", ";
-    out << "\"image_slots\": " << result.imageSlots << ", ";
+    out << "\"image_slots\": " << result.slotCounts.images << ", ";
+    out << "\"slots\": {";
+    out << "\"images\": " << result.slotCounts.images << ", ";
+    out << "\"tensors\": " << result.slotCounts.tensors << ", ";
+    out << "\"detections\": " << result.slotCounts.detections << ", ";
+    out << "\"tracks\": " << result.slotCounts.tracks << ", ";
+    out << "\"metadata\": " << result.slotCounts.metadata << ", ";
+    out << "\"scalars\": " << result.slotCounts.scalars << "}, ";
     out << "\"duration_ms\": " << result.durationMs << ", ";
     out << "\"throughput_pps\": " << result.throughputPps;
     out << "}";

@@ -9,6 +9,7 @@
 
 #include "framework/graph/graph_config.h"
 #include "framework/graph_template.h"
+#include "framework/context_registry.h"
 #include "framework/node_registry.h"
 #include "framework/slot_packet.h"
 #include <memory>
@@ -25,6 +26,8 @@ struct CompiledGraph
     std::shared_ptr<GraphTemplate> graphTemplate;
     SlotCounts slotCounts;
     std::vector<std::string> topologicalNodeIds;
+    std::vector<std::string> requiredContextTypes;
+    GraphRuntimeConfig runtime;
 };
 
 class GraphCompileException : public std::runtime_error
@@ -52,13 +55,14 @@ private:
 class GraphCompiler
 {
 public:
-    explicit GraphCompiler(const NodeRegistry &registry);
+    GraphCompiler(const NodeRegistry &registry, const ContextRegistry &contextRegistry);
 
     // 执行校验、拓扑排序、槽位分配和节点构造。
     CompiledGraph compile(const GraphConfig &config) const;
 
 private:
     const NodeRegistry &registry_;
+    const ContextRegistry &contextRegistry_;
 };
 
 } // 命名空间 GryFlux

@@ -7,8 +7,8 @@
  * 用于注册图像滤波节点的小型工具，端口为类型化图像端口。
  *************************************************************************************************************************/
 
-#ifndef GRYFLUX_WITH_OPENCV
-#error "framework/opencv/image_filter_node.h requires GRYFLUX_WITH_OPENCV"
+#ifndef GRYFLUX_HAS_OPENCV
+#error "framework/opencv/image_filter_node.h requires OpenCV support"
 #endif
 
 #include "framework/graph/node_descriptor.h"

@@ -46,6 +46,7 @@ using NodeMap = std::unordered_map<std::string, const ConfigNode *>;
 using EdgeListMap = std::unordered_map<std::string, std::vector<const ConfigEdge *>>;
 using SlotMap = std::unordered_map<std::string, SlotRef>;
 using BuildContextMap = std::unordered_map<std::string, NodeBuildContext>;
+using ResolvedContextMap = std::unordered_map<std::string, std::string>;
 
 std::string portKey(const std::string &nodeId, const std::string &portName)
 {
@@ -223,6 +224,60 @@ NodeParams effectiveNodeParams(const ConfigNode &node, const NodeDescriptor &des
     }
 
     return effective;
+}
+
+std::string resolveNodeContext(const ConfigNode &node,
+                               const NodeDescriptor &desc,
+                               const ContextRegistry &contextRegistry)
+{
+    if (desc.contextContract.empty())
+    {
+        if (!node.contextType.empty())
+        {
+            throw compileError("context.unexpected",
+                               "Node '" + node.id + "' does not accept a Context implementation",
+                               node.id);
+        }
+        return {};
+    }
+
+    if (node.role != ConfigNodeRole::Task)
+    {
+        throw compileError("context.invalid_role",
+                           "Node '" + node.id + "' requires a Context and must use the task role",
+                           node.id);
+    }
+
+    std::string selected = node.contextType;
+    if (selected.empty())
+    {
+        selected = contextRegistry.defaultForContract(desc.contextContract);
+        if (selected.empty())
+        {
+            throw compileError("context.missing_default",
+                               "No default Context is registered for contract '" + desc.contextContract +
+                                   "' required by node '" + node.id + "'",
+                               node.id);
+        }
+    }
+
+    if (!contextRegistry.contains(selected))
+    {
+        throw compileError("context.unavailable",
+                           "Context implementation '" + selected + "' selected by node '" + node.id +
+                               "' is not registered",
+                           node.id);
+    }
+
+    const auto &context = contextRegistry.descriptor(selected);
+    if (context.contract != desc.contextContract)
+    {
+        throw compileError("context.incompatible",
+                           "Context implementation '" + selected + "' provides contract '" + context.contract +
+                               "', but node '" + node.id + "' requires '" + desc.contextContract + "'",
+                           node.id);
+    }
+    return selected;
 }
 
 SlotRef allocateSlot(PortType type, SlotCounts &counts)
@@ -550,8 +605,8 @@ std::vector<std::string> predecessorIds(const std::string &nodeId, const EdgeLis
 
 } // 匿名命名空间
 
-GraphCompiler::GraphCompiler(const NodeRegistry &registry)
-    : registry_(registry)
+GraphCompiler::GraphCompiler(const NodeRegistry &registry, const ContextRegistry &contextRegistry)
+    : registry_(registry), contextRegistry_(contextRegistry)
 {
 }
 
@@ -578,11 +633,20 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     SlotCounts slotCounts;
     SlotMap outputSlots;
     BuildContextMap buildContexts;
+    ResolvedContextMap resolvedContexts;
+    std::vector<std::string> requiredContextTypes;
+    std::unordered_set<std::string> requiredContextSet;
 
     for (const auto &node : config.nodes)
     {
         const auto &desc = registry_.descriptor(node.type);
-        buildContexts.emplace(node.id, NodeBuildContext(effectiveNodeParams(node, desc)));
+        const auto contextType = resolveNodeContext(node, desc, contextRegistry_);
+        resolvedContexts.emplace(node.id, contextType);
+        buildContexts.emplace(node.id, NodeBuildContext(effectiveNodeParams(node, desc), contextType));
+        if (!contextType.empty() && requiredContextSet.emplace(contextType).second)
+        {
+            requiredContextTypes.push_back(contextType);
+        }
         for (const auto &output : desc.outputs)
         {
             if (output.type == PortType::Any)
@@ -623,7 +687,6 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
         for (const auto &nodeId : orderedForTemplate)
         {
             const auto &node = *nodes.at(nodeId);
-            const auto &desc = registry_.descriptor(node.type);
             std::shared_ptr<NodeBase> nodeImpl;
             try
             {
@@ -652,7 +715,7 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
             {
                 builder->addTask(node.id,
                                  std::move(nodeImpl),
-                                 desc.resourceTypeName,
+                                 resolvedContexts.at(node.id),
                                  predecessorIds(node.id, incoming));
             }
         }
@@ -662,6 +725,8 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     compiled.graphTemplate = std::move(graphTemplate);
     compiled.slotCounts = slotCounts;
     compiled.topologicalNodeIds = topoOrder;
+    compiled.requiredContextTypes = std::move(requiredContextTypes);
+    compiled.runtime = config.runtime;
     return compiled;
 }
 

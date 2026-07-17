@@ -265,8 +265,14 @@ namespace GryFlux
     {
         if constexpr (Profiling::kBuildProfiling)
         {
-            Profiling::dumpTimelineJson(filePath);
-            LOG.info("Profiler 时间线已导出至 %s", filePath.c_str());
+            if (Profiling::dumpTimelineJson(filePath))
+            {
+                LOG.info("Profiler 时间线已导出至 %s", filePath.c_str());
+            }
+            else
+            {
+                LOG.error("Profiler 时间线导出失败：%s", filePath.c_str());
+            }
         }
         else
         {

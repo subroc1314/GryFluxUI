@@ -6,6 +6,7 @@
  *************************************************************************************************************************/
 
 #include "framework/graph_compiler.h"
+#include "framework/context_registry.h"
 #include "framework/node_registry.h"
 #include <cstddef>
 #include <string>
@@ -21,10 +22,12 @@ struct ExamplePipelineRunResult
 };
 
 ExamplePipelineRunResult runExamplePipelineFromJson(const GryFlux::NodeRegistry &registry,
+                                                    const GryFlux::ContextRegistry &contextRegistry,
                                                     const std::string &graphJson,
                                                     size_t packetCount = 60);
 
 ExamplePipelineRunResult runExamplePipelineFromCompiled(const GryFlux::NodeRegistry &registry,
+                                                        const GryFlux::ContextRegistry &contextRegistry,
                                                         const GryFlux::CompiledGraph &compiled,
                                                         size_t packetCount = 60);
 

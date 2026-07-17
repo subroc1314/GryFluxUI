@@ -53,7 +53,7 @@ namespace GryFlux
         void recordNodeSkipped(DataPacket *packet, const std::string &nodeId);
 
         std::vector<Event> snapshotEvents() const;
-        void dumpTimelineJson(const std::string &filePath) const;
+        bool dumpTimelineJson(const std::string &filePath) const;
 
         class NodeExecutionScope
         {

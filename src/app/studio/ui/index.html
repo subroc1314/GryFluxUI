@@ -60,7 +60,7 @@
     .app {
       height: 100vh;
       display: grid;
-      grid-template-columns: 270px minmax(460px, 1fr) 360px;
+      grid-template-columns: 300px minmax(460px, 1fr) 360px;
       grid-template-rows: 48px 1fr;
     }
 
@@ -99,6 +99,40 @@
       min-width: 150px;
     }
 
+    .toolbar-toggle {
+      height: 32px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 9px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: #fff;
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toolbar-toggle.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    .toolbar .toolbar-toggle input {
+      width: 15px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0;
+      margin: 0;
+    }
+
+    .toolbar-toggle:has(input:disabled) {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
     .status {
       margin-left: auto;
       color: var(--muted);
@@ -113,8 +147,8 @@
     .left {
       border-right: 1px solid var(--line);
       background: var(--panel);
-      display: grid;
-      grid-template-rows: auto 1fr;
+      display: flex;
+      flex-direction: column;
       min-width: 0;
     }
 
@@ -139,36 +173,141 @@
       padding: 0 10px;
     }
 
-    .palette {
+    .left-scroll {
       overflow: auto;
-      padding: 0 10px 14px;
+      padding: 10px 10px 14px;
+      min-height: 0;
+      flex: 1 1 auto;
     }
 
-    .palette-group {
-      margin-bottom: 12px;
+    .side-block {
+      border-top: 1px solid var(--line);
+      padding-top: 8px;
     }
 
-    .palette-group h3 {
-      margin: 8px 4px;
-      font-size: 13px;
+    .side-block:first-child {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .tree-group {
+      margin-bottom: 8px;
+    }
+
+    .tree-toggle {
+      width: 100%;
+      height: 34px;
+      border: 0;
+      border-radius: 6px;
+      background: #f7f9fb;
+      display: grid;
+      grid-template-columns: 18px 1fr auto;
+      gap: 6px;
+      align-items: center;
+      text-align: left;
+      padding: 0 8px;
+      font-weight: 700;
+    }
+
+    .section-toggle {
+      height: 36px;
+      background: #eef3f8;
+    }
+
+    .section-body {
+      padding-top: 8px;
+    }
+
+    .tree-arrow {
       color: var(--muted);
+      font-size: 12px;
     }
 
-    .palette-item {
+    .tree-count {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .tree-items {
+      padding: 4px 0 8px 14px;
+    }
+
+    .tree-items .tree-toggle {
+      height: 30px;
+      background: #fff;
+      font-weight: 600;
+    }
+
+    .tree-items .tree-items {
+      padding-left: 10px;
+      padding-bottom: 4px;
+    }
+
+    .palette-item, .graph-item {
       width: 100%;
       height: auto;
-      min-height: 38px;
+      min-height: 36px;
       text-align: left;
       margin: 4px 0;
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 8px;
       align-items: center;
+      border-radius: 6px;
     }
 
-    .palette-item small {
+    .palette-item small, .graph-item small {
       color: var(--muted);
       font-size: 11px;
+    }
+
+    .graph-item {
+      grid-template-columns: 1fr;
+    }
+
+    .json-config-entry {
+      margin-bottom: 10px;
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .runtime-settings {
+      margin-bottom: 10px;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      padding: 8px 4px 10px;
+    }
+
+    .runtime-settings summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 0 8px;
+    }
+
+    .runtime-field {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 86px;
+      gap: 8px;
+      align-items: center;
+      margin-top: 7px;
+      font-size: 12px;
+    }
+
+    .runtime-field input {
+      width: 100%;
+      height: 30px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 8px;
+    }
+
+    .empty-list {
+      color: var(--muted);
+      font-size: 12px;
+      padding: 8px 6px 12px;
     }
 
     .canvas-wrap {
@@ -198,6 +337,11 @@
       fill: none;
       stroke: #527aa3;
       stroke-width: 2.4;
+    }
+
+    .edge.preview {
+      stroke: var(--accent);
+      stroke-dasharray: 6 5;
     }
 
     .node {
@@ -269,6 +413,24 @@
       overflow: hidden;
     }
 
+    .port.output {
+      cursor: grab;
+    }
+
+    .port.output.active {
+      cursor: grabbing;
+    }
+
+    .port.input.connected {
+      cursor: grab;
+    }
+
+    .port.input.reconnecting {
+      cursor: grabbing;
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+
     .port.output { justify-content: flex-end; }
     .port.active {
       border-color: var(--accent);
@@ -291,32 +453,62 @@
       border-left: 1px solid var(--line);
       background: var(--panel);
       display: grid;
-      grid-template-rows: auto 1fr auto;
+      grid-template-rows: minmax(0, 1fr) auto;
       min-width: 0;
     }
 
-    .tabs {
+    .right-view {
+      min-height: 0;
       display: grid;
-      grid-template-columns: 1fr 1fr;
-      border-bottom: 1px solid var(--line);
+      grid-template-rows: auto minmax(0, 1fr);
     }
 
-    .tab {
-      border: 0;
-      border-radius: 0;
-      height: 40px;
-      background: #fff;
-      color: var(--muted);
+    .right-view[hidden] {
+      display: none;
     }
-    .tab.active {
-      color: var(--text);
-      border-bottom: 2px solid var(--accent);
+
+    .json-view {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+
+    .panel-heading {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      font-weight: 700;
     }
 
     .panel {
       overflow: auto;
       padding: 14px;
       min-width: 0;
+    }
+
+    .json-panel {
+      display: flex;
+      overflow: hidden;
+    }
+
+    .json-panel textarea {
+      min-height: 0;
+    }
+
+    .json-actions {
+      display: grid;
+      gap: 8px;
+      padding: 12px 14px;
+      border-top: 1px solid var(--line);
+    }
+
+    .json-actions input {
+      width: 100%;
+      height: 34px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 0 9px;
     }
 
     .field {
@@ -404,7 +596,7 @@
       color: #172033;
     }
 
-    .panel-actions, .footer-actions {
+    .panel-actions {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
@@ -438,7 +630,7 @@
 
     @media (max-width: 980px) {
       .app {
-        grid-template-columns: 220px 1fr;
+        grid-template-columns: 260px 1fr;
       }
       .right {
         position: fixed;
@@ -456,29 +648,58 @@
     <header>
       <div class="brand">GryFluxUI</div>
       <div class="toolbar">
-        <button id="loadImage">图像示例</button>
-        <button id="loadExample">普通示例</button>
         <button id="autoLayout">自动布局</button>
         <button id="clearGraph" class="danger">清空</button>
-        <select id="graphSelect"></select>
-        <button id="loadSavedGraph">加载</button>
-        <input id="saveName" placeholder="图名称">
-        <button id="saveGraph">保存</button>
-        <button id="compileGraph">编译</button>
-        <button id="showCache">缓存</button>
-        <button id="clearCache">清空缓存</button>
         <button id="validate" class="primary">校验</button>
         <button id="run">运行</button>
+        <label id="profilingToggle" class="toolbar-toggle" title="为后续运行采集性能时间线">
+          <input id="profilingEnabled" type="checkbox">
+          <span>采集性能</span>
+        </label>
+        <button id="viewProfiler" title="打开性能分析">性能分析</button>
       </div>
       <div id="status" class="status">正在加载节点...</div>
     </header>
 
     <aside class="left">
-      <div>
-        <div class="section-title">节点库</div>
-        <div class="search"><input id="filter" placeholder="筛选节点类型"></div>
+      <div class="left-scroll">
+        <div class="side-block">
+          <button id="toggleNodeLibrary" class="tree-toggle section-toggle">
+            <span id="nodeLibraryArrow" class="tree-arrow">&gt;</span>
+            <span>节点库</span>
+            <span id="nodeLibraryCount" class="tree-count">0</span>
+          </button>
+          <div id="nodeLibraryBody" class="section-body" hidden>
+            <div class="search"><input id="filter" placeholder="筛选节点类型"></div>
+            <div id="palette"></div>
+          </div>
+        </div>
+        <div class="side-block">
+          <button id="toggleGraphConfig" class="tree-toggle section-toggle">
+            <span id="graphConfigArrow" class="tree-arrow">&gt;</span>
+            <span>图配置</span>
+            <span id="graphConfigCount" class="tree-count">0</span>
+          </button>
+          <div id="graphConfigBody" class="section-body" hidden>
+            <button id="openJsonConfig" class="graph-item json-config-entry">
+              <span>JSON 图配置</span>
+              <small>编辑当前图</small>
+            </button>
+            <details class="runtime-settings">
+              <summary>高级运行设置</summary>
+              <label class="runtime-field" title="0 表示自动选择">
+                <span>threadPoolSize</span>
+                <input id="threadPoolSize" type="number" min="0" step="1" value="0">
+              </label>
+              <label class="runtime-field" title="0 表示自动选择">
+                <span>maxActivePackets</span>
+                <input id="maxActivePackets" type="number" min="0" step="1" value="0">
+              </label>
+            </details>
+            <div id="graphList"></div>
+          </div>
+        </div>
       </div>
-      <div id="palette" class="palette"></div>
     </aside>
 
     <main class="canvas-wrap">
@@ -488,20 +709,24 @@
     </main>
 
     <aside class="right">
-      <div class="tabs">
-        <button id="tabInspector" class="tab active">属性</button>
-        <button id="tabJson" class="tab">JSON</button>
+      <div id="inspectorView" class="right-view">
+        <div class="panel-heading">节点属性</div>
+        <div id="inspector" class="panel"></div>
       </div>
-      <div id="inspector" class="panel"></div>
-      <div id="jsonPanel" class="panel" hidden>
-        <textarea id="jsonText"></textarea>
+      <div id="jsonView" class="right-view json-view" hidden>
+        <div class="panel-heading">JSON 图配置</div>
+        <div class="panel json-panel">
+          <textarea id="jsonText" spellcheck="false"></textarea>
+        </div>
+        <div class="json-actions">
+          <input id="jsonSaveName" placeholder="图配置名称">
+          <div class="panel-actions">
+            <button id="applyJson">应用 JSON</button>
+            <button id="saveJsonGraph" class="primary">保存 JSON 至图配置</button>
+          </div>
+        </div>
       </div>
       <div class="footer">
-        <div class="panel-actions">
-          <button id="applyJson">应用 JSON</button>
-          <button id="syncJson">同步 JSON</button>
-          <button id="deleteSelected" class="danger">删除</button>
-        </div>
         <div id="result" class="result">就绪。</div>
       </div>
     </aside>
@@ -511,28 +736,52 @@
     // 界面状态只属于控制面，运行执行仍留在后端有向无环图调度器。
     const state = {
       descriptors: [],
+      contexts: [],
       nodes: [],
       edges: [],
       selectedNodeId: null,
-      selectedPort: null,
+      connectionDrag: null,
       errorNodeId: null,
       errorParamName: null,
-      activeTab: "inspector",
+      errorContext: false,
+      rightView: "inspector",
       dragging: null,
       graphs: [],
+      openSideSections: {},
+      openNodeGroups: {},
+      openGraphGroups: {},
+      capabilities: { opencv: false, profiling: false },
+      profilingEnabled: false,
+      profilingBusy: false,
+      latestProfilerSnapshot: null,
+      runtime: { threadPoolSize: 0, maxActivePackets: 0 },
       compiledGraphId: ""
     };
 
     const el = {
       palette: document.getElementById("palette"),
+      graphList: document.getElementById("graphList"),
+      nodeLibraryBody: document.getElementById("nodeLibraryBody"),
+      graphConfigBody: document.getElementById("graphConfigBody"),
+      nodeLibraryArrow: document.getElementById("nodeLibraryArrow"),
+      graphConfigArrow: document.getElementById("graphConfigArrow"),
+      nodeLibraryCount: document.getElementById("nodeLibraryCount"),
+      graphConfigCount: document.getElementById("graphConfigCount"),
       filter: document.getElementById("filter"),
       canvas: document.getElementById("canvas"),
       edges: document.getElementById("edges"),
+      inspectorView: document.getElementById("inspectorView"),
       inspector: document.getElementById("inspector"),
-      jsonPanel: document.getElementById("jsonPanel"),
+      jsonView: document.getElementById("jsonView"),
       jsonText: document.getElementById("jsonText"),
+      jsonSaveName: document.getElementById("jsonSaveName"),
       result: document.getElementById("result"),
-      status: document.getElementById("status")
+      status: document.getElementById("status"),
+      viewProfiler: document.getElementById("viewProfiler"),
+      profilingToggle: document.getElementById("profilingToggle"),
+      profilingEnabled: document.getElementById("profilingEnabled"),
+      threadPoolSize: document.getElementById("threadPoolSize"),
+      maxActivePackets: document.getElementById("maxActivePackets")
     };
 
     // 内置示例提供快速图模板，不改动用户保存的配置。
@@ -616,6 +865,16 @@
       return params;
     }
 
+    function compatibleContexts(desc) {
+      const contract = desc.context_contract || "";
+      return contract ? state.contexts.filter(context => context.contract === contract) : [];
+    }
+
+    function defaultContextType(desc) {
+      const context = compatibleContexts(desc).find(item => item.default);
+      return context ? context.type : "";
+    }
+
     function roleForType(type) {
       if (type.endsWith(".Input")) return "input";
       if (type.endsWith(".Output")) return "output";
@@ -633,10 +892,15 @@
     // 将画布序列化为图编译器消费的配置合约。
     function graphConfig() {
       return {
+        runtime: {
+          thread_pool_size: state.runtime.threadPoolSize,
+          max_active_packets: state.runtime.maxActivePackets
+        },
         nodes: state.nodes.map(n => ({
           id: n.id,
           type: n.type,
           role: n.role,
+          ...(n.context ? { context: n.context } : {}),
           params: n.params || {},
           x: Math.round(n.x || 0),
           y: Math.round(n.y || 0)
@@ -650,13 +914,36 @@
       };
     }
 
+    function unavailableNodeTypes() {
+      const registeredTypes = new Set(state.descriptors.map(item => item.type));
+      return [...new Set(state.nodes.map(node => node.type).filter(type => !registeredTypes.has(type)))];
+    }
+
+    function ensureGraphCapabilities() {
+      const unavailable = unavailableNodeTypes();
+      if (!unavailable.length) return true;
+
+      const usesImageNodes = unavailable.some(type => type.startsWith("image.") || type === "custom.Blur");
+      const reason = usesImageNodes && !state.capabilities.opencv
+        ? "当前环境未检测到 OpenCV，图像节点不可用"
+        : "当前服务未注册这些节点类型";
+      setResult(`${reason}：${unavailable.join(", ")}`, true);
+      return false;
+    }
+
     function loadGraph(graph) {
+      const runtime = graph.runtime || {};
+      state.runtime = {
+        threadPoolSize: Number.isInteger(runtime.thread_pool_size) && runtime.thread_pool_size >= 0 ? runtime.thread_pool_size : 0,
+        maxActivePackets: Number.isInteger(runtime.max_active_packets) && runtime.max_active_packets >= 0 ? runtime.max_active_packets : 0
+      };
       state.nodes = graph.nodes.map(n => ({ x: 80, y: 80, params: {}, ...n }));
       state.edges = graph.edges.map(e => ({ ...e }));
       state.selectedNodeId = state.nodes[0] ? state.nodes[0].id : null;
-      state.selectedPort = null;
+      state.connectionDrag = null;
       state.errorNodeId = null;
       state.errorParamName = null;
+      state.errorContext = false;
       invalidateCompiledGraph();
       render();
     }
@@ -665,24 +952,34 @@
       state.compiledGraphId = "";
     }
 
+    function updateRuntimeSetting(name, input) {
+      const parsed = Number(input.value);
+      const value = Number.isInteger(parsed) && parsed >= 0 ? parsed : 0;
+      state.runtime[name] = value;
+      input.value = String(value);
+      invalidateCompiledGraph();
+      render();
+    }
+
     async function refreshGraphList(preferredName = "") {
       try {
         const response = await fetch("/api/graphs");
         const data = await response.json();
         state.graphs = data.graphs || [];
-        const select = document.getElementById("graphSelect");
-        select.innerHTML = state.graphs.map(g => `<option value="${escapeAttr(g.name)}">${escapeHtml(g.name)} (${escapeHtml(g.source)})</option>`).join("");
-        if (preferredName && state.graphs.some(g => g.name === preferredName)) {
-          select.value = preferredName;
+        if (preferredName) {
+          const graph = state.graphs.find(g => g.name === preferredName);
+          if (graph) {
+            state.openGraphGroups[graph.source || "saved"] = true;
+          }
         }
+        renderSideSections();
+        renderGraphList();
       } catch (err) {
         setResult(`刷新图列表失败：${err.message}`, true);
       }
     }
 
-    async function loadGraphFromServer() {
-      const select = document.getElementById("graphSelect");
-      const name = select.value;
+    async function loadGraphFromServer(name) {
       if (!name) return;
       try {
         const response = await fetch(`/api/graphs/load/${encodeURIComponent(name)}`);
@@ -692,37 +989,45 @@
           nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
           edges: graph.edges || []
         });
-        document.getElementById("saveName").value = name;
+        el.jsonSaveName.value = name;
         setResult(`已加载 ${name}。`);
       } catch (err) {
         setResult(`加载失败：${err.message}`, true);
       }
     }
 
-    async function saveGraphToServer() {
-      const nameInput = document.getElementById("saveName");
-      const name = nameInput.value.trim();
+    async function saveJsonToGraphConfig() {
+      const name = el.jsonSaveName.value.trim();
       if (!name) {
         setResult("保存失败：需要填写图名称。", true);
+        el.jsonSaveName.focus();
+        return;
+      }
+      let graph;
+      try {
+        graph = JSON.parse(el.jsonText.value);
+      } catch (err) {
+        setResult(`保存失败：JSON 解析错误：${err.message}`, true);
+        el.jsonText.focus();
         return;
       }
       state.errorNodeId = null;
       state.errorParamName = null;
+      state.errorContext = false;
       renderNodes();
       try {
         const response = await fetch(`/api/graphs/save/${encodeURIComponent(name)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(graphConfig(), null, 2)
+          body: JSON.stringify(graph, null, 2)
         });
         const data = await response.json();
         if (!data.ok) {
-          handleApiResult(data);
           setResult(JSON.stringify(data, null, 2), true);
           return;
         }
         await refreshGraphList(data.name);
-        setResult(JSON.stringify(data, null, 2));
+        setResult(`已保存 ${data.name || name}。`);
       } catch (err) {
         setResult(`保存失败：${err.message}`, true);
       }
@@ -735,6 +1040,7 @@
         id: uniqueId(type),
         type,
         role: roleForType(type),
+        context: defaultContextType(desc),
         params: defaultParams(desc),
         x: Math.max(40, rect.width / 2 - 94),
         y: Math.max(40, rect.height / 2 - 43)
@@ -751,7 +1057,7 @@
       state.nodes = state.nodes.filter(n => n.id !== id);
       state.edges = state.edges.filter(e => e.from !== id && e.to !== id);
       state.selectedNodeId = null;
-      state.selectedPort = null;
+      state.connectionDrag = null;
       invalidateCompiledGraph();
       render();
     }
@@ -787,31 +1093,142 @@
     }
 
     // 渲染函数根据当前状态重建可见编辑器。
+    function renderSideSections() {
+      const nodeLibraryOpen = state.openSideSections.nodeLibrary === true;
+      const graphConfigOpen = state.openSideSections.graphConfig === true;
+      el.nodeLibraryBody.hidden = !nodeLibraryOpen;
+      el.graphConfigBody.hidden = !graphConfigOpen;
+      el.nodeLibraryArrow.textContent = nodeLibraryOpen ? "v" : ">";
+      el.graphConfigArrow.textContent = graphConfigOpen ? "v" : ">";
+      el.nodeLibraryCount.textContent = String(state.descriptors.length);
+      el.graphConfigCount.textContent = String(state.graphs.length);
+      if (document.activeElement !== el.threadPoolSize) {
+        el.threadPoolSize.value = String(state.runtime.threadPoolSize);
+      }
+      if (document.activeElement !== el.maxActivePackets) {
+        el.maxActivePackets.value = String(state.runtime.maxActivePackets);
+      }
+    }
+
+    function nodeLibraryName(desc) {
+      if (desc.library) return desc.library;
+      if (desc.package) return desc.package;
+      const namespace = (desc.type || "").split(".")[0] || "其他";
+      return ["example", "image", "custom"].includes(namespace) ? "example" : namespace;
+    }
+
     function renderPalette() {
       const filter = el.filter.value.trim().toLowerCase();
-      const groups = new Map();
+      const libraries = new Map();
       state.descriptors
         .filter(d => !filter || d.type.toLowerCase().includes(filter) || d.display_name.toLowerCase().includes(filter))
         .forEach(d => {
+          const library = nodeLibraryName(d);
           const category = d.category || "其他";
-          if (!groups.has(category)) groups.set(category, []);
-          groups.get(category).push(d);
+          if (!libraries.has(library)) libraries.set(library, new Map());
+          const categories = libraries.get(library);
+          if (!categories.has(category)) categories.set(category, []);
+          categories.get(category).push(d);
         });
 
       el.palette.innerHTML = "";
-      [...groups.entries()].forEach(([category, items]) => {
+      [...libraries.entries()].forEach(([library, categories]) => {
+        const total = [...categories.values()].reduce((sum, items) => sum + items.length, 0);
         const group = document.createElement("div");
-        group.className = "palette-group";
-        group.innerHTML = `<h3>${escapeHtml(category)}</h3>`;
-        items.forEach(d => {
-          const button = document.createElement("button");
-          button.className = "palette-item";
-          button.innerHTML = `<span>${escapeHtml(d.display_name)}</span><small>${escapeHtml(d.type)}</small>`;
-          button.onclick = () => addNode(d.type);
-          group.appendChild(button);
+        group.className = "tree-group";
+        const libraryKey = `library:${library}`;
+        const isOpen = state.openNodeGroups[libraryKey] === true;
+        group.innerHTML = `
+          <button class="tree-toggle" data-node-library="${escapeAttr(library)}">
+            <span class="tree-arrow">${isOpen ? "v" : ">"}</span>
+            <span>${escapeHtml(library)}</span>
+            <span class="tree-count">${total}</span>
+          </button>
+          <div class="tree-items" ${isOpen ? "" : "hidden"}></div>
+        `;
+        group.querySelector("[data-node-library]").onclick = () => {
+          state.openNodeGroups[libraryKey] = !isOpen;
+          renderPalette();
+        };
+        const libraryWrap = group.querySelector(".tree-items");
+
+        [...categories.entries()].forEach(([category, items]) => {
+          const categoryKey = `category:${library}/${category}`;
+          const categoryOpen = state.openNodeGroups[categoryKey] === true;
+          const categoryGroup = document.createElement("div");
+          categoryGroup.className = "tree-group";
+          categoryGroup.innerHTML = `
+            <button class="tree-toggle" data-node-category="${escapeAttr(categoryKey)}">
+              <span class="tree-arrow">${categoryOpen ? "v" : ">"}</span>
+              <span>${escapeHtml(category)}</span>
+              <span class="tree-count">${items.length}</span>
+            </button>
+            <div class="tree-items" ${categoryOpen ? "" : "hidden"}></div>
+          `;
+          categoryGroup.querySelector("[data-node-category]").onclick = () => {
+            state.openNodeGroups[categoryKey] = !categoryOpen;
+            renderPalette();
+          };
+          const itemWrap = categoryGroup.querySelector(".tree-items");
+          items.forEach(d => {
+            const button = document.createElement("button");
+            button.className = "palette-item";
+            button.innerHTML = `<span>${escapeHtml(d.display_name)}</span><small>${escapeHtml(d.type)}</small>`;
+            button.onclick = () => addNode(d.type);
+            itemWrap.appendChild(button);
+          });
+          libraryWrap.appendChild(categoryGroup);
         });
         el.palette.appendChild(group);
       });
+      if (!el.palette.innerHTML) {
+        el.palette.innerHTML = `<div class="empty-list">没有匹配的节点。</div>`;
+      }
+    }
+
+    function renderGraphList() {
+      const groups = new Map();
+      state.graphs.forEach(graph => {
+        const source = graph.source || "saved";
+        if (!groups.has(source)) groups.set(source, []);
+        groups.get(source).push(graph);
+      });
+
+      el.graphList.innerHTML = "";
+      [...groups.entries()].forEach(([source, graphs]) => {
+        const title = source === "example" ? "example 示例图" : "saved 已保存图";
+        const isOpen = state.openGraphGroups[source] === true;
+        const group = document.createElement("div");
+        group.className = "tree-group";
+        group.innerHTML = `
+          <button class="tree-toggle" data-graph-group="${escapeAttr(source)}">
+            <span class="tree-arrow">${isOpen ? "v" : ">"}</span>
+            <span>${escapeHtml(title)}</span>
+            <span class="tree-count">${graphs.length}</span>
+          </button>
+          <div class="tree-items" ${isOpen ? "" : "hidden"}></div>
+        `;
+        group.querySelector("[data-graph-group]").onclick = () => {
+          state.openGraphGroups[source] = !isOpen;
+          renderGraphList();
+        };
+        const itemWrap = group.querySelector(".tree-items");
+        graphs.forEach(graph => {
+          const button = document.createElement("button");
+          button.className = "graph-item";
+          const available = graph.available !== false;
+          button.disabled = !available;
+          button.title = available ? "" : "当前环境未检测到 OpenCV";
+          button.innerHTML = `<span>${escapeHtml(graph.name)}</span><small>${available ? "一键导入" : "需要 OpenCV"}</small>`;
+          if (available) button.onclick = () => loadGraphFromServer(graph.name);
+          itemWrap.appendChild(button);
+        });
+        el.graphList.appendChild(group);
+      });
+
+      if (!el.graphList.innerHTML) {
+        el.graphList.innerHTML = `<div class="empty-list">暂无可导入图配置。</div>`;
+      }
     }
 
     function renderNodes() {
@@ -842,14 +1259,17 @@
         node.querySelector(".node-head").addEventListener("mousedown", ev => startDrag(ev, n.id));
         node.addEventListener("mousedown", () => {
           state.selectedNodeId = n.id;
-          renderInspector();
+          switchRightView("inspector");
           markSelection();
         });
         node.querySelectorAll(".port").forEach(port => {
-          port.addEventListener("mousedown", ev => ev.stopPropagation());
-          port.addEventListener("click", ev => {
+          port.addEventListener("mousedown", ev => {
             ev.stopPropagation();
-            handlePortClick(port.dataset.nodeId, port.dataset.portName, port.dataset.kind);
+            if (port.dataset.kind === "output") {
+              startConnectionDrag(port.dataset.nodeId, port.dataset.portName, ev);
+            } else if (port.classList.contains("connected")) {
+              startInputReconnect(port.dataset.nodeId, port.dataset.portName, ev);
+            }
           });
         });
         el.canvas.appendChild(node);
@@ -857,48 +1277,107 @@
     }
 
     function portMarkup(nodeId, port, kind) {
-      const active = state.selectedPort &&
-        state.selectedPort.nodeId === nodeId &&
-        state.selectedPort.portName === port.name &&
-        state.selectedPort.kind === kind;
+      const active = state.connectionDrag &&
+        state.connectionDrag.nodeId === nodeId &&
+        state.connectionDrag.portName === port.name &&
+        kind === "output";
+      const connected = kind === "input" && !port.variadic &&
+        state.edges.some(edge => edge.to === nodeId && edge.to_port === port.name);
+      const reconnecting = connected && state.connectionDrag && state.connectionDrag.originalEdge &&
+        state.connectionDrag.originalEdge.to === nodeId &&
+        state.connectionDrag.originalEdge.to_port === port.name;
       const dot = `<i class="port-dot"></i>`;
       const label = `<span title="${escapeAttr(port.type)}">${escapeHtml(port.name)}</span>`;
-      return `<div class="port ${kind} ${active ? "active" : ""}" data-kind="${kind}" data-node-id="${escapeAttr(nodeId)}" data-port-name="${escapeAttr(port.name)}">${kind === "input" ? dot + label : label + dot}</div>`;
+      return `<div class="port ${kind} ${active ? "active" : ""} ${connected ? "connected" : ""} ${reconnecting ? "reconnecting" : ""}" data-kind="${kind}" data-node-id="${escapeAttr(nodeId)}" data-port-name="${escapeAttr(port.name)}">${kind === "input" ? dot + label : label + dot}</div>`;
     }
 
-    function handlePortClick(nodeId, portName, kind) {
-      if (kind === "output") {
-        state.selectedPort = { nodeId, portName, kind };
-        renderNodes();
+    function canvasPoint(ev) {
+      const rect = el.canvas.getBoundingClientRect();
+      return { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+    }
+
+    function startConnectionDrag(nodeId, portName, ev) {
+      state.connectionDrag = { nodeId, portName, ...canvasPoint(ev) };
+      ev.preventDefault();
+      renderNodes();
+      renderEdges();
+    }
+
+    function startInputReconnect(nodeId, portName, ev) {
+      const edge = state.edges.find(item => item.to === nodeId && item.to_port === portName);
+      if (!edge) return;
+      state.connectionDrag = {
+        nodeId: edge.from,
+        portName: edge.from_port,
+        originalEdge: { ...edge },
+        ...canvasPoint(ev)
+      };
+      ev.preventDefault();
+      renderNodes();
+      renderEdges();
+    }
+
+    function sameEdge(left, right) {
+      return left && right &&
+        left.from === right.from &&
+        left.from_port === right.from_port &&
+        left.to === right.to &&
+        left.to_port === right.to_port;
+    }
+
+    function connectPorts(fromNodeId, fromPortName, toNodeId, toPortName) {
+      const fromPort = portDescriptor(fromNodeId, fromPortName, "output");
+      const toPort = portDescriptor(toNodeId, toPortName, "input");
+      if (!portTypesCompatible(fromPort, toPort)) {
+        setResult(`无法连接 ${fromNodeId}.${fromPortName} (${fromPort ? fromPort.type : "未知"}) 到 ${toNodeId}.${toPortName} (${toPort ? toPort.type : "未知"})。`, true);
+        return false;
+      }
+
+      const edge = {
+        from: fromNodeId,
+        from_port: fromPortName,
+        to: toNodeId,
+        to_port: toPortName
+      };
+
+      if (!toPort.variadic) {
+        state.edges = state.edges.filter(e => !(e.to === edge.to && e.to_port === edge.to_port));
+      }
+
+      const exists = state.edges.some(e => e.from === edge.from && e.from_port === edge.from_port && e.to === edge.to && e.to_port === edge.to_port);
+      if (!exists) {
+        state.edges.push(edge);
+      }
+      invalidateCompiledGraph();
+      return true;
+    }
+
+    function completeConnectionDrag(drag, targetInput) {
+      if (!drag.originalEdge) {
+        if (targetInput) {
+          connectPorts(drag.nodeId, drag.portName, targetInput.dataset.nodeId, targetInput.dataset.portName);
+        }
         return;
       }
-      if (kind === "input" && state.selectedPort && state.selectedPort.kind === "output") {
-        const fromPort = portDescriptor(state.selectedPort.nodeId, state.selectedPort.portName, "output");
-        const toPort = portDescriptor(nodeId, portName, "input");
-        if (!portTypesCompatible(fromPort, toPort)) {
-          setResult(`无法连接 ${state.selectedPort.nodeId}.${state.selectedPort.portName} (${fromPort ? fromPort.type : "未知"}) 到 ${nodeId}.${portName} (${toPort ? toPort.type : "未知"})。`, true);
-          state.selectedPort = null;
-          renderNodes();
-          return;
-        }
 
-        const edge = {
-          from: state.selectedPort.nodeId,
-          from_port: state.selectedPort.portName,
-          to: nodeId,
-          to_port: portName
-        };
-        const exists = state.edges.some(e => e.from === edge.from && e.from_port === edge.from_port && e.to === edge.to && e.to_port === edge.to_port);
-        if (!exists) {
-          if (!toPort.variadic) {
-            state.edges = state.edges.filter(e => !(e.to === edge.to && e.to_port === edge.to_port));
-          }
-          state.edges.push(edge);
-        }
-        state.selectedPort = null;
+      if (!targetInput) {
+        state.edges = state.edges.filter(edge => !sameEdge(edge, drag.originalEdge));
         invalidateCompiledGraph();
-        render();
+        setResult(`已断开 ${drag.originalEdge.to}.${drag.originalEdge.to_port} 的输入连线。`);
+        return;
       }
+
+      const fromPort = portDescriptor(drag.nodeId, drag.portName, "output");
+      const toNodeId = targetInput.dataset.nodeId;
+      const toPortName = targetInput.dataset.portName;
+      const toPort = portDescriptor(toNodeId, toPortName, "input");
+      if (!portTypesCompatible(fromPort, toPort)) {
+        setResult(`无法连接 ${drag.nodeId}.${drag.portName} (${fromPort ? fromPort.type : "未知"}) 到 ${toNodeId}.${toPortName} (${toPort ? toPort.type : "未知"})，原连线已保留。`, true);
+        return;
+      }
+
+      state.edges = state.edges.filter(edge => !sameEdge(edge, drag.originalEdge));
+      connectPorts(drag.nodeId, drag.portName, toNodeId, toPortName);
     }
 
     function removeEdge(index) {
@@ -910,14 +1389,24 @@
 
     function renderEdges() {
       const paths = state.edges.map(e => {
+        if (state.connectionDrag && sameEdge(e, state.connectionDrag.originalEdge)) return "";
         const from = portCenter(e.from, e.from_port, "output");
         const to = portCenter(e.to, e.to_port, "input");
         if (!from || !to) return "";
         const dx = Math.max(70, Math.abs(to.x - from.x) * 0.45);
         const d = `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
         return `<path class="edge" d="${d}"></path>`;
-      }).join("");
-      el.edges.innerHTML = paths;
+      });
+      if (state.connectionDrag) {
+        const from = portCenter(state.connectionDrag.nodeId, state.connectionDrag.portName, "output");
+        if (from) {
+          const to = { x: state.connectionDrag.x, y: state.connectionDrag.y };
+          const dx = Math.max(70, Math.abs(to.x - from.x) * 0.45);
+          const d = `M ${from.x} ${from.y} C ${from.x + dx} ${from.y}, ${to.x - dx} ${to.y}, ${to.x} ${to.y}`;
+          paths.push(`<path class="edge preview" d="${d}"></path>`);
+        }
+      }
+      el.edges.innerHTML = paths.join("");
     }
 
     function portCenter(nodeId, portName, kind) {
@@ -933,13 +1422,31 @@
     }
 
     function renderInspector() {
-      if (state.activeTab !== "inspector") return;
+      if (state.rightView !== "inspector") return;
       const node = nodeById(state.selectedNodeId);
       if (!node) {
         el.inspector.innerHTML = `<div class="hint">请选择一个节点，或从节点库添加新节点。</div>`;
         return;
       }
       const desc = descriptor(node.type);
+      const contexts = compatibleContexts(desc);
+      const selectedContext = node.context || defaultContextType(desc);
+      const selectedAvailable = contexts.some(context => context.type === selectedContext);
+      const contextOptions = contexts.map(context => `
+        <option value="${escapeAttr(context.type)}" ${context.type === selectedContext ? "selected" : ""}>
+          ${escapeHtml(context.display_name || context.type)}${context.default ? "（默认）" : ""}
+        </option>
+      `).join("");
+      const contextField = desc.context_contract ? `
+        <div class="field ${state.errorNodeId === node.id && state.errorContext ? "error" : ""}">
+          <label>Context</label>
+          <select id="nodeContextInput">
+            ${!selectedAvailable && selectedContext ? `<option value="${escapeAttr(selectedContext)}" selected>${escapeHtml(selectedContext)}（当前不可用）</option>` : ""}
+            ${contextOptions || `<option value="">没有可用实现</option>`}
+          </select>
+          <small>契约 ${escapeHtml(desc.context_contract)}</small>
+        </div>
+      ` : "";
       const params = (desc.params || []).map(param => {
         const value = node.params && Object.prototype.hasOwnProperty.call(node.params, param.name)
           ? node.params[param.name]
@@ -969,6 +1476,7 @@
             ${["input", "task", "output"].map(role => `<option value="${role}" ${node.role === role ? "selected" : ""}>${role}</option>`).join("")}
           </select>
         </div>
+        ${contextField}
         ${params || `<div class="hint">当前节点没有可编辑参数。</div>`}
         ${connectionsMarkup(node.id)}
       `;
@@ -979,6 +1487,15 @@
         invalidateCompiledGraph();
         render();
       };
+      const contextInput = document.getElementById("nodeContextInput");
+      if (contextInput) {
+        contextInput.onchange = ev => {
+          node.context = ev.target.value;
+          state.errorContext = false;
+          invalidateCompiledGraph();
+          render();
+        };
+      }
       el.inspector.querySelectorAll("[data-param]").forEach(input => {
         input.onchange = () => {
           const param = (desc.params || []).find(p => p.name === input.dataset.param);
@@ -1035,7 +1552,7 @@
       const parts = [];
       if (Object.prototype.hasOwnProperty.call(param, "default")) parts.push(`默认 ${param.default}`);
       if (Object.prototype.hasOwnProperty.call(param, "min") || Object.prototype.hasOwnProperty.call(param, "max")) {
-        parts.push(`范围 ${param.min ?? "-inf"}..${param.max ?? "inf"}`);
+        parts.push(`范围 ${param.min ?? "-inf"}~${param.max ?? "inf"}`);
       }
       return parts.length ? `<div class="param-meta">${escapeHtml(parts.join(" · "))}</div>` : "";
     }
@@ -1070,14 +1587,13 @@
       return parseParamValue(input.value, type);
     }
 
-    function switchTab(tab) {
-      state.activeTab = tab;
-      document.getElementById("tabInspector").classList.toggle("active", tab === "inspector");
-      document.getElementById("tabJson").classList.toggle("active", tab === "json");
-      el.inspector.hidden = tab !== "inspector";
-      el.jsonPanel.hidden = tab !== "json";
-      if (tab === "json") syncJson();
-      renderInspector();
+    function switchRightView(view) {
+      const previous = state.rightView;
+      state.rightView = view;
+      el.inspectorView.hidden = view !== "inspector";
+      el.jsonView.hidden = view !== "json";
+      if (view === "json" && previous !== "json") syncJson();
+      if (view === "inspector") renderInspector();
     }
 
     function syncJson() {
@@ -1097,10 +1613,12 @@
       }
     }
 
-    // 接口调用把图配置发送给后端，用于校验、编译和执行。
+    // 接口调用把图配置发送给后端，用于校验和执行。
     async function apiPost(path) {
+      if (!ensureGraphCapabilities()) return;
       state.errorNodeId = null;
       state.errorParamName = null;
+      state.errorContext = false;
       renderNodes();
       setResult("请求中...");
       const response = await fetch(path, {
@@ -1113,11 +1631,12 @@
       setResult(JSON.stringify(data, null, 2), !data.ok);
     }
 
-    async function compileGraph(showResult = true) {
+    async function prepareGraphForRun() {
+      if (!ensureGraphCapabilities()) return null;
       state.errorNodeId = null;
       state.errorParamName = null;
+      state.errorContext = false;
       renderNodes();
-      if (showResult) setResult("正在编译...");
       const response = await fetch("/api/graphs/compile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1131,39 +1650,70 @@
         return null;
       }
       state.compiledGraphId = data.graph_id;
-      if (showResult) setResult(JSON.stringify(data, null, 2));
       return data;
     }
 
-    async function showCompiledCache() {
-      try {
-        const response = await fetch("/api/graphs/compiled");
-        const data = await response.json();
-        setResult(JSON.stringify(data, null, 2), !data.ok);
-      } catch (err) {
-        setResult(`查询缓存失败：${err.message}`, true);
-      }
+    function updateProfilerButton() {
+      const snapshot = state.latestProfilerSnapshot;
+      el.viewProfiler.title = snapshot ? "查看最近一次运行的性能时间线" : "打开性能分析页面";
     }
 
-    async function clearCompiledCache() {
+    function updateProfilingToggle() {
+      const available = state.capabilities.profiling === true;
+      el.profilingEnabled.checked = available && state.profilingEnabled;
+      el.profilingEnabled.disabled = !available || state.profilingBusy;
+      el.profilingToggle.classList.toggle("active", available && state.profilingEnabled);
+      el.profilingToggle.title = available
+        ? state.profilingEnabled
+          ? "性能采集已开启；取消勾选可降低运行开销"
+          : "为后续运行采集性能时间线"
+        : "当前构建未包含 profiling 支持";
+    }
+
+    async function setProfilingEnabled(enabled) {
+      if (!state.capabilities.profiling || state.profilingBusy) return;
+      state.profilingBusy = true;
+      updateProfilingToggle();
       try {
-        const response = await fetch("/api/graphs/compiled/clear", {
+        const response = await fetch(enabled ? "/api/profiler/enable" : "/api/profiler/disable", {
           method: "POST",
           headers: { "Content-Type": "application/json" }
         });
         const data = await response.json();
-        state.compiledGraphId = "";
-        setResult(JSON.stringify(data, null, 2), !data.ok);
-        render();
-      } catch (err) {
-        setResult(`清空缓存失败：${err.message}`, true);
+        if (!response.ok || !data.ok) throw new Error(data.error || "Profiler 状态更新失败");
+        state.profilingEnabled = data.enabled === true;
+        setResult(state.profilingEnabled ? "性能采集已开启，后续运行将生成快照。" : "性能采集已关闭，后续运行不会生成快照。");
+      } catch (error) {
+        setResult(`Profiler 状态更新失败：${error.message || error}`, true);
+      } finally {
+        state.profilingBusy = false;
+        updateProfilingToggle();
       }
+    }
+
+    async function refreshLatestProfiler() {
+      try {
+        const response = await fetch("/api/profiler/snapshots");
+        const data = await response.json();
+        state.latestProfilerSnapshot = data.snapshots && data.snapshots.length ? data.snapshots[0] : null;
+        updateProfilerButton();
+      } catch (error) {
+        state.latestProfilerSnapshot = null;
+        updateProfilerButton();
+      }
+    }
+
+    function openProfiler() {
+      const snapshot = state.latestProfilerSnapshot;
+      const url = snapshot && snapshot.viewer_url ? snapshot.viewer_url : "/profiler";
+      window.open(url, "_blank", "noopener,noreferrer");
     }
 
     async function runGraph() {
       let graphId = state.compiledGraphId;
       if (!graphId) {
-        const compiled = await compileGraph(false);
+        setResult("正在校验并准备运行...");
+        const compiled = await prepareGraphForRun();
         if (!compiled) return;
         graphId = compiled.graph_id;
       }
@@ -1174,6 +1724,14 @@
         headers: { "Content-Type": "application/json" }
       });
       const data = await response.json();
+      if (typeof data.profiling_enabled === "boolean") {
+        state.profilingEnabled = data.profiling_enabled;
+        updateProfilingToggle();
+      }
+      if (data.profiler_snapshot) {
+        state.latestProfilerSnapshot = data.profiler_snapshot;
+        updateProfilerButton();
+      }
       setResult(JSON.stringify(data, null, 2), !data.ok);
     }
 
@@ -1181,15 +1739,17 @@
       if (data.ok) {
         state.errorNodeId = null;
         state.errorParamName = null;
+        state.errorContext = false;
         renderNodes();
         renderInspector();
         return;
       }
       state.errorNodeId = data.node || null;
       state.errorParamName = data.param || null;
+      state.errorContext = typeof data.code === "string" && data.code.startsWith("context.");
       if (state.errorNodeId && nodeById(state.errorNodeId)) {
         state.selectedNodeId = state.errorNodeId;
-        switchTab("inspector");
+        switchRightView("inspector");
       } else {
         renderNodes();
         renderInspector();
@@ -1205,25 +1765,53 @@
       const node = nodeById(nodeId);
       state.dragging = { nodeId, startX: ev.clientX, startY: ev.clientY, nodeX: node.x, nodeY: node.y };
       state.selectedNodeId = nodeId;
-      renderInspector();
+      switchRightView("inspector");
       markSelection();
       ev.preventDefault();
     }
 
     window.addEventListener("mousemove", ev => {
-      if (!state.dragging) return;
-      const node = nodeById(state.dragging.nodeId);
-      node.x = Math.max(0, state.dragging.nodeX + ev.clientX - state.dragging.startX);
-      node.y = Math.max(0, state.dragging.nodeY + ev.clientY - state.dragging.startY);
-      const domNode = el.canvas.querySelector(`.node[data-node-id="${cssEscape(node.id)}"]`);
-      if (domNode) {
-        domNode.style.left = `${node.x}px`;
-        domNode.style.top = `${node.y}px`;
+      if (state.connectionDrag) {
+        const point = canvasPoint(ev);
+        state.connectionDrag.x = point.x;
+        state.connectionDrag.y = point.y;
+        renderEdges();
+        return;
       }
-      renderEdges();
+      if (state.dragging) {
+        const node = nodeById(state.dragging.nodeId);
+        node.x = Math.max(0, state.dragging.nodeX + ev.clientX - state.dragging.startX);
+        node.y = Math.max(0, state.dragging.nodeY + ev.clientY - state.dragging.startY);
+        const domNode = el.canvas.querySelector(`.node[data-node-id="${cssEscape(node.id)}"]`);
+        if (domNode) {
+          domNode.style.left = `${node.x}px`;
+          domNode.style.top = `${node.y}px`;
+        }
+        renderEdges();
+      }
     });
-    window.addEventListener("mouseup", () => state.dragging = null);
+
+    window.addEventListener("mouseup", ev => {
+      if (state.connectionDrag) {
+        const target = document.elementFromPoint(ev.clientX, ev.clientY);
+        const port = target ? target.closest(".port.input") : null;
+        const drag = state.connectionDrag;
+        state.connectionDrag = null;
+        completeConnectionDrag(drag, port && port.dataset.kind === "input" ? port : null);
+        render();
+      }
+      state.dragging = null;
+    });
     window.addEventListener("resize", renderEdges);
+    window.addEventListener("keydown", ev => {
+      if (ev.key !== "Delete" && ev.key !== "Backspace") return;
+      const target = ev.target;
+      const editing = target && typeof target.closest === "function" &&
+        target.closest("input, textarea, select, button, a, [contenteditable='true']");
+      if (editing || !state.selectedNodeId) return;
+      ev.preventDefault();
+      deleteSelected();
+    });
 
     function markSelection() {
       el.canvas.querySelectorAll(".node").forEach(node => {
@@ -1232,12 +1820,17 @@
     }
 
     function render() {
+      renderSideSections();
       renderPalette();
+      renderGraphList();
       renderNodes();
       renderEdges();
       renderInspector();
       syncJson();
-      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
+      updateProfilerButton();
+      updateProfilingToggle();
+      const opencvStatus = state.capabilities.opencv ? "OpenCV 可用" : "OpenCV 不可用";
+      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线，${opencvStatus}${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
     }
 
     function escapeHtml(value) {
@@ -1251,32 +1844,42 @@
       return String(value).replace(/["\\]/g, "\\$&");
     }
 
-    document.getElementById("loadImage").onclick = () => loadGraph(imageDemo);
-    document.getElementById("loadExample").onclick = () => loadGraph(exampleDemo);
     document.getElementById("autoLayout").onclick = autoLayout;
     document.getElementById("clearGraph").onclick = () => loadGraph({ nodes: [], edges: [] });
-    document.getElementById("loadSavedGraph").onclick = loadGraphFromServer;
-    document.getElementById("saveGraph").onclick = saveGraphToServer;
-    document.getElementById("compileGraph").onclick = () => compileGraph(true);
-    document.getElementById("showCache").onclick = showCompiledCache;
-    document.getElementById("clearCache").onclick = clearCompiledCache;
     document.getElementById("validate").onclick = () => apiPost("/api/graphs/validate");
     document.getElementById("run").onclick = runGraph;
-    document.getElementById("deleteSelected").onclick = deleteSelected;
+    document.getElementById("viewProfiler").onclick = openProfiler;
+    document.getElementById("profilingEnabled").onchange = event => setProfilingEnabled(event.target.checked);
     document.getElementById("applyJson").onclick = applyJson;
-    document.getElementById("syncJson").onclick = syncJson;
-    document.getElementById("tabInspector").onclick = () => switchTab("inspector");
-    document.getElementById("tabJson").onclick = () => switchTab("json");
+    document.getElementById("saveJsonGraph").onclick = saveJsonToGraphConfig;
+    document.getElementById("openJsonConfig").onclick = () => switchRightView("json");
+    el.threadPoolSize.onchange = () => updateRuntimeSetting("threadPoolSize", el.threadPoolSize);
+    el.maxActivePackets.onchange = () => updateRuntimeSetting("maxActivePackets", el.maxActivePackets);
+    document.getElementById("toggleNodeLibrary").onclick = () => {
+      state.openSideSections.nodeLibrary = state.openSideSections.nodeLibrary !== true;
+      renderSideSections();
+    };
+    document.getElementById("toggleGraphConfig").onclick = () => {
+      state.openSideSections.graphConfig = state.openSideSections.graphConfig !== true;
+      renderSideSections();
+    };
     el.filter.oninput = renderPalette;
 
-    fetch("/api/nodes")
-      .then(r => r.json())
-      .then(data => {
-        state.descriptors = data.nodes || [];
-        const hasImage = state.descriptors.some(d => d.type === "image.Input");
+    Promise.all([
+      fetch("/api/nodes").then(r => r.json()),
+      fetch("/api/contexts").then(r => r.json()),
+      fetch("/api/health").then(r => r.json())
+    ])
+      .then(([nodeData, contextData, healthData]) => {
+        state.descriptors = nodeData.nodes || [];
+        state.contexts = contextData.contexts || [];
+        state.capabilities = { opencv: false, profiling: false, ...(healthData.capabilities || {}) };
+        state.profilingEnabled = healthData.profiler && healthData.profiler.enabled === true;
+        const hasImage = state.capabilities.opencv && state.descriptors.some(d => d.type === "image.Input");
         loadGraph(hasImage ? imageDemo : exampleDemo);
         refreshGraphList();
-        setResult("就绪。");
+        refreshLatestProfiler();
+        setResult(hasImage ? "就绪。OpenCV 图像节点可用。" : "就绪。未检测到 OpenCV，图像节点不可用。");
       })
       .catch(err => {
         el.status.textContent = "API 不可用";

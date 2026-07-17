@@ -13,14 +13,14 @@
 namespace GryFlux
 {
 
-PipelineRuntime::PipelineRuntime(const NodeRegistry &registry)
-    : registry_(registry)
+PipelineRuntime::PipelineRuntime(const NodeRegistry &registry, const ContextRegistry &contextRegistry)
+    : registry_(registry), contextRegistry_(contextRegistry)
 {
 }
 
 CompiledGraph PipelineRuntime::compileJson(const std::string &graphJson) const
 {
-    GraphCompiler compiler(registry_);
+    GraphCompiler compiler(registry_, contextRegistry_);
     return compiler.compile(GraphConfigLoader::loadJsonString(graphJson));
 }
 

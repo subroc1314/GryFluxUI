@@ -12,7 +12,7 @@ SlotPacket::SlotPacket(uint64_t idx, SlotCounts counts)
     : idx_(idx), counts_(counts)
 {
     // 按图编译器计算出的槽位数量精确分配存储。
-#ifdef GRYFLUX_WITH_OPENCV
+#ifdef GRYFLUX_HAS_OPENCV
     images_.resize(counts_.images);
 #endif
     tensors_.resize(counts_.tensors);
@@ -22,7 +22,7 @@ SlotPacket::SlotPacket(uint64_t idx, SlotCounts counts)
     scalars_.resize(counts_.scalars);
 }
 
-#ifdef GRYFLUX_WITH_OPENCV
+#ifdef GRYFLUX_HAS_OPENCV
 cv::Mat &SlotPacket::image(size_t idx)
 {
     return checkedAt(images_, idx, "image");

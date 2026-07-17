@@ -49,26 +49,6 @@ namespace GryFlux
 
         using NodeScope = NodeScopeT<kBuildProfiling>;
 
-        namespace detail
-        {
-            template <bool Enabled>
-            struct AutoEnableT;
-
-            template <>
-            struct AutoEnableT<true>
-            {
-                AutoEnableT() { GraphProfiler::instance().setEnabled(true); }
-            };
-
-            template <>
-            struct AutoEnableT<false>
-            {
-                constexpr AutoEnableT() noexcept = default;
-            };
-
-            inline AutoEnableT<kBuildProfiling> autoEnable{};
-        } // namespace detail
-
         inline void setEnabled(bool enabled)
         {
             if constexpr (kBuildProfiling)
@@ -147,16 +127,14 @@ namespace GryFlux
             return {};
         }
 
-        inline void dumpTimelineJson(const std::string &filePath)
+        inline bool dumpTimelineJson(const std::string &filePath)
         {
             if constexpr (kBuildProfiling)
             {
-                GraphProfiler::instance().dumpTimelineJson(filePath);
+                return GraphProfiler::instance().dumpTimelineJson(filePath);
             }
-            else
-            {
-                (void)filePath;
-            }
+            (void)filePath;
+            return false;
         }
     } // namespace Profiling
 

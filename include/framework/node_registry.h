@@ -28,14 +28,19 @@ struct SlotRef
 class NodeBuildContext
 {
 public:
-    explicit NodeBuildContext(NodeParams params = {})
-        : params_(std::move(params))
+    explicit NodeBuildContext(NodeParams params = {}, std::string contextType = {})
+        : params_(std::move(params)), contextType_(std::move(contextType))
     {
     }
 
     const NodeParams &params() const
     {
         return params_;
+    }
+
+    const std::string &contextType() const
+    {
+        return contextType_;
     }
 
     // 编译器在调用节点工厂前写入已解析的槽位索引。
@@ -81,6 +86,7 @@ public:
 
 private:
     NodeParams params_;
+    std::string contextType_;
     std::unordered_map<std::string, std::vector<SlotRef>> inputSlots_;
     std::unordered_map<std::string, SlotRef> outputSlots_;
 };

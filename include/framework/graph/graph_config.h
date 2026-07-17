@@ -8,6 +8,7 @@
  *************************************************************************************************************************/
 
 #include "framework/graph/node_params.h"
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -25,6 +26,8 @@ struct ConfigNode
 {
     std::string id;
     std::string type;
+    // 可选的 Context 实现类型；留空时由编译器解析该契约的默认实现。
+    std::string contextType;
     ConfigNodeRole role = ConfigNodeRole::Task;
     NodeParams params;
 };
@@ -37,11 +40,19 @@ struct ConfigEdge
     std::string toPort;
 };
 
+struct GraphRuntimeConfig
+{
+    // 0 表示由运行时根据当前平台自动选择。
+    size_t threadPoolSize = 0;
+    size_t maxActivePackets = 0;
+};
+
 struct GraphConfig
 {
-    // 界面和保存配置只描述拓扑，运行时布局由图编译器决定。
+    // 拓扑与少量全局调度参数统一保存，运行时布局仍由图编译器决定。
     std::vector<ConfigNode> nodes;
     std::vector<ConfigEdge> edges;
+    GraphRuntimeConfig runtime;
 };
 
 } // 命名空间 GryFlux

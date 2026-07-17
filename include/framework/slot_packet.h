@@ -14,7 +14,7 @@
 #include <unordered_map>
 #include <vector>
 
-#ifdef GRYFLUX_WITH_OPENCV
+#ifdef GRYFLUX_HAS_OPENCV
 #include <opencv2/core.hpp>
 #endif
 
@@ -42,7 +42,7 @@ public:
         return idx_;
     }
 
-#ifdef GRYFLUX_WITH_OPENCV
+#ifdef GRYFLUX_HAS_OPENCV
     cv::Mat &image(size_t idx);
     const cv::Mat &image(size_t idx) const;
 #endif
@@ -92,7 +92,7 @@ private:
     uint64_t idx_ = 0;
     SlotCounts counts_;
 
-#ifdef GRYFLUX_WITH_OPENCV
+#ifdef GRYFLUX_HAS_OPENCV
     std::vector<cv::Mat> images_;
 #endif
     std::vector<std::vector<float>> tensors_;

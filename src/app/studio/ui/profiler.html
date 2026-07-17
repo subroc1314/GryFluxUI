@@ -1,0 +1,2483 @@
+
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GryFlux Profiling Atlas</title>
+    <style>
+      :root {
+        --bg: #f3ecdf;
+        --bg-2: #efe2ce;
+        --ink: #172033;
+        --ink-soft: rgba(23, 32, 51, 0.72);
+        --ink-faint: rgba(23, 32, 51, 0.46);
+        --line: rgba(23, 32, 51, 0.12);
+        --line-strong: rgba(23, 32, 51, 0.2);
+        --card: rgba(255, 250, 240, 0.88);
+        --card-strong: rgba(255, 247, 233, 0.98);
+        --accent: #b55a2a;
+        --accent-soft: rgba(181, 90, 42, 0.16);
+        --teal: #1f746d;
+        --ok: #246b45;
+        --warn: #b47a19;
+        --danger: #ba3b38;
+        --shadow: 0 24px 60px rgba(82, 58, 27, 0.14);
+        --radius: 22px;
+        --radius-sm: 14px;
+        --mono: "JetBrains Mono", "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+        --sans: "Avenir Next", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: var(--sans);
+        color: var(--ink);
+        background:
+          radial-gradient(circle at top left, rgba(31, 116, 109, 0.18), transparent 28%),
+          radial-gradient(circle at 88% 14%, rgba(181, 90, 42, 0.14), transparent 24%),
+          linear-gradient(180deg, #f8f2e7 0%, #f0e5d5 48%, #ecdfcf 100%);
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+
+      .shell {
+        min-height: 100vh;
+        padding: 16px;
+      }
+
+      .metric-card,
+      .plot-card {
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(255, 252, 246, 0.96), rgba(252, 245, 234, 0.92));
+        box-shadow: var(--shadow);
+        border-radius: var(--radius);
+      }
+
+      .section-title {
+        margin: 0 0 12px;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+      }
+
+      .brand-panel {
+        display: grid;
+        gap: 10px;
+      }
+
+      .brand-kicker {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        width: fit-content;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--teal);
+        background: rgba(31, 116, 109, 0.1);
+      }
+
+      .brand-kicker::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: currentColor;
+      }
+
+      .brand-title {
+        margin: 0;
+        font-size: 24px;
+        line-height: 1.02;
+        letter-spacing: -0.04em;
+      }
+
+      .brand-copy {
+        margin: 0;
+        font-size: 12px;
+        line-height: 1.55;
+        color: var(--ink-soft);
+      }
+
+      .brand-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .brand-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.56);
+        font-size: 11px;
+        color: var(--ink-soft);
+      }
+
+      .brand-pill strong {
+        color: var(--ink);
+      }
+
+      .upload-grid {
+        display: grid;
+        gap: 10px;
+      }
+
+      .history-list {
+        display: grid;
+        gap: 8px;
+        max-height: 280px;
+        overflow: auto;
+        margin: 10px 0;
+      }
+
+      .history-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: center;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.54);
+      }
+
+      .history-row.active {
+        border-color: rgba(31, 116, 109, 0.45);
+        background: rgba(31, 116, 109, 0.08);
+      }
+
+      .history-copy {
+        min-width: 0;
+      }
+
+      .history-copy strong,
+      .history-copy small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .history-copy strong {
+        font-size: 12px;
+      }
+
+      .history-copy small {
+        margin-top: 3px;
+        color: var(--ink-faint);
+        font-size: 11px;
+      }
+
+      .history-actions {
+        display: flex;
+        gap: 5px;
+      }
+
+      .history-actions button {
+        width: auto;
+        min-height: 32px;
+        padding: 5px 8px;
+        border-radius: 9px;
+        font-size: 11px;
+      }
+
+      .upload-box {
+        border: 1px dashed var(--line-strong);
+        border-radius: var(--radius-sm);
+        padding: 10px;
+        background: rgba(255, 255, 255, 0.5);
+      }
+
+      label {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 12px;
+        color: var(--ink-soft);
+      }
+
+      input[type="file"],
+      input[type="text"],
+      input[type="range"],
+      select,
+      button {
+        width: 100%;
+      }
+
+      input[type="file"],
+      input[type="text"],
+      select,
+      button {
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.72);
+        color: var(--ink);
+        padding: 10px 12px;
+        min-height: 42px;
+      }
+
+      input[type="text"]::placeholder {
+        color: var(--ink-faint);
+      }
+
+      input[type="range"] {
+        accent-color: var(--accent);
+      }
+
+      button {
+        cursor: pointer;
+        font-weight: 600;
+        transition: transform 120ms ease, background 120ms ease, border-color 120ms ease;
+      }
+
+      button:hover:not(:disabled) {
+        transform: translateY(-1px);
+      }
+
+      button.primary {
+        color: #fff8f0;
+        border-color: rgba(181, 90, 42, 0.52);
+        background: linear-gradient(180deg, #c86c37 0%, #a64f25 100%);
+      }
+
+      button.secondary {
+        background: rgba(255, 255, 255, 0.56);
+      }
+
+      button:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .button-row,
+      .dual-grid,
+      .triple-grid {
+        display: grid;
+        gap: 10px;
+      }
+
+      .button-row,
+      .dual-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .triple-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: 284px minmax(0, 1fr) 246px;
+        gap: 14px;
+        align-items: stretch;
+        min-height: calc(100vh - 32px);
+      }
+
+      .column {
+        display: grid;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .main-column {
+        grid-template-rows: auto minmax(0, 1fr);
+        min-height: calc(100vh - 32px);
+      }
+
+      .side-rail {
+        position: sticky;
+        top: 16px;
+        max-height: calc(100vh - 32px);
+        overflow: auto;
+        padding-right: 4px;
+        align-self: start;
+      }
+
+      .side-rail::-webkit-scrollbar,
+      .node-list::-webkit-scrollbar,
+      .snapshot::-webkit-scrollbar,
+      .insight-list::-webkit-scrollbar,
+      .packet-list::-webkit-scrollbar {
+        width: 8px;
+      }
+
+      .side-rail::-webkit-scrollbar-thumb,
+      .node-list::-webkit-scrollbar-thumb,
+      .snapshot::-webkit-scrollbar-thumb,
+      .insight-list::-webkit-scrollbar-thumb,
+      .packet-list::-webkit-scrollbar-thumb {
+        border-radius: 999px;
+        background: rgba(23, 32, 51, 0.18);
+      }
+
+      .left-rail .panel:last-child {
+        min-height: 0;
+      }
+
+      .right-rail {
+        gap: 12px;
+      }
+
+      .right-rail .panel {
+        padding: 14px;
+      }
+
+      .right-rail .panel.scroll-panel {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        max-height: calc((100vh - 52px) / 3);
+      }
+
+      .panel {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: linear-gradient(180deg, rgba(255, 250, 243, 0.94), rgba(250, 242, 230, 0.88));
+        box-shadow: var(--shadow);
+        padding: 16px;
+      }
+
+      .field-grid {
+        display: grid;
+        gap: 12px;
+      }
+
+      .toggle-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .toggle {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px;
+        min-height: 72px;
+        border-radius: 16px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.54);
+      }
+
+      .toggle input {
+        width: 16px;
+        height: 16px;
+        margin-top: 2px;
+      }
+
+      .toggle strong {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 4px;
+      }
+
+      .toggle span {
+        display: block;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink-faint);
+      }
+
+      .hint {
+        font-size: 12px;
+        line-height: 1.6;
+        color: var(--ink-faint);
+      }
+
+      .kbd {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.65);
+        color: var(--ink-soft);
+        font-family: var(--mono);
+        font-size: 11px;
+      }
+
+      .list-shell {
+        display: grid;
+        gap: 10px;
+      }
+
+      .node-list {
+        max-height: 360px;
+        overflow: auto;
+        padding: 6px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.48);
+      }
+
+      .node-item {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 10px;
+        align-items: start;
+        padding: 10px;
+        border-radius: 14px;
+      }
+
+      .node-item:hover {
+        background: rgba(23, 32, 51, 0.04);
+      }
+
+      .node-item input {
+        margin-top: 4px;
+      }
+
+      .node-item strong {
+        display: block;
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      .node-item small {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        line-height: 1.55;
+        color: var(--ink-faint);
+      }
+
+      .metrics-grid {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+
+      .metric-card {
+        padding: 10px 11px;
+      }
+
+      .metric-card .metric-label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-bottom: 8px;
+      }
+
+      .metric-card .metric-value {
+        font-size: clamp(18px, 1.45vw, 24px);
+        line-height: 1;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+        margin-bottom: 6px;
+      }
+
+      .metric-card .metric-meta {
+        font-size: 11px;
+        line-height: 1.45;
+        color: var(--ink-soft);
+      }
+
+      .plot-card {
+        display: grid;
+        grid-template-rows: auto auto 1fr auto;
+        min-height: 0;
+        height: 100%;
+        overflow: hidden;
+      }
+
+      .plot-head {
+        padding: 14px 16px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .plot-head h2 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: -0.03em;
+      }
+
+      .plot-subtitle {
+        margin-top: 4px;
+        font-size: 12px;
+        line-height: 1.45;
+        color: var(--ink-soft);
+      }
+
+      .scope-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 0 16px 10px;
+        border-bottom: 1px solid rgba(23, 32, 51, 0.08);
+      }
+
+      .scope-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.74);
+        border: 1px solid var(--line);
+        font-size: 11px;
+        color: var(--ink-soft);
+      }
+
+      .scope-chip strong {
+        color: var(--ink);
+      }
+
+      .plot-stage {
+        position: relative;
+        min-height: 0;
+      }
+
+      #plot {
+        width: 100%;
+        height: 100%;
+      }
+
+      .plot-placeholder {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        text-align: center;
+        background:
+          linear-gradient(180deg, rgba(255, 250, 244, 0.92), rgba(248, 239, 225, 0.94)),
+          linear-gradient(135deg, rgba(31, 116, 109, 0.06), rgba(181, 90, 42, 0.08));
+      }
+
+      .plot-placeholder.hidden {
+        display: none;
+      }
+
+      .plot-placeholder h3 {
+        margin: 0 0 10px;
+        font-size: 22px;
+        letter-spacing: -0.03em;
+      }
+
+      .plot-placeholder p {
+        margin: 0;
+        max-width: 520px;
+        color: var(--ink-soft);
+        line-height: 1.65;
+      }
+
+      .plot-foot {
+        display: flex;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 10px 16px 12px;
+        border-top: 1px solid var(--line);
+        font-size: 11px;
+        line-height: 1.45;
+        color: var(--ink-faint);
+        background: rgba(255, 255, 255, 0.54);
+      }
+
+      .insight-list,
+      .packet-list {
+        display: grid;
+        gap: 8px;
+        min-height: 0;
+        overflow: auto;
+        padding-right: 4px;
+      }
+
+      .insight-row,
+      .packet-row,
+      .snapshot-row {
+        display: grid;
+        gap: 4px;
+        padding: 10px 12px;
+        border-radius: 14px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.52);
+      }
+
+      .insight-row strong,
+      .packet-row strong {
+        font-size: 13px;
+      }
+
+      .snapshot {
+        display: grid;
+        gap: 8px;
+        min-height: 0;
+        overflow: auto;
+        padding-right: 4px;
+      }
+
+      .snapshot-row {
+        grid-template-columns: 84px minmax(0, 1fr);
+        align-items: start;
+        gap: 10px;
+      }
+
+      .bar {
+        width: 100%;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(23, 32, 51, 0.08);
+        overflow: hidden;
+      }
+
+      .bar > span {
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg, var(--teal), var(--accent));
+      }
+
+      .muted {
+        color: var(--ink-faint);
+      }
+
+      .snapshot-key {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-faint);
+      }
+
+      .snapshot-value {
+        font-size: 13px;
+        color: var(--ink);
+      }
+
+      .legend-note {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .legend-item {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 10px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.54);
+        font-size: 12px;
+        flex: 1 1 180px;
+      }
+
+      .legend-swatch {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+      }
+
+      .legend-swatch.ok {
+        background: var(--ok);
+      }
+
+      .legend-swatch.fail {
+        background: var(--danger);
+      }
+
+      .legend-swatch.skip {
+        background: var(--warn);
+      }
+
+      @media (max-width: 1460px) {
+        .workspace {
+          grid-template-columns: 272px minmax(0, 1fr);
+          min-height: auto;
+        }
+
+        .main-column {
+          min-height: auto;
+        }
+
+        .workspace > .column:last-child {
+          grid-column: 1 / -1;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .metrics-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 1080px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .side-rail {
+          position: static;
+          max-height: none;
+          overflow: visible;
+          padding-right: 0;
+        }
+
+        .main-column {
+          min-height: auto;
+        }
+
+        .workspace > .column:last-child {
+          grid-template-columns: 1fr;
+        }
+
+        .right-rail .panel.scroll-panel {
+          max-height: none;
+        }
+
+        .metrics-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .plot-card {
+          min-height: 660px;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .shell {
+          padding: 14px;
+        }
+
+        .button-row,
+        .dual-grid,
+        .toggle-grid,
+        .metrics-grid,
+        .triple-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .plot-foot {
+          flex-direction: column;
+        }
+
+        .plot-card {
+          min-height: 580px;
+        }
+
+        .snapshot-row {
+          grid-template-columns: 1fr;
+          gap: 6px;
+        }
+      }
+    </style>
+    <script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <section class="workspace">
+        <aside class="column side-rail left-rail">
+          <div class="panel brand-panel">
+            <div class="brand-kicker">Timeline Viewer</div>
+            <h1 class="brand-title">GryFlux Profiling Tool</h1>
+            <p class="brand-copy">查看最近运行快照，或导入本地 timeline，分析 packet、node、failed 和 skipped 的时间关系。</p>
+            <div class="brand-pills">
+              <div class="brand-pill"><strong>滚轮</strong>平移窗口</div>
+              <div class="brand-pill"><strong>Shift + 滚轮</strong>快速跳转</div>
+              <div class="brand-pill"><strong>缩放</strong>框选时间轴</div>
+            </div>
+            <button id="backToStudio" class="secondary">返回工作台</button>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">导入数据</div>
+            <div class="upload-grid">
+              <div class="upload-box">
+                <label for="file">Timeline JSON</label>
+                <input id="file" type="file" accept=".json,application/json" />
+              </div>
+              <div class="button-row">
+                <button id="renderBtn" class="primary" disabled>重新渲染</button>
+                <button id="resetBtn" class="secondary" disabled>重置视图</button>
+              </div>
+              <div class="hint">
+                输入 <span class="kbd">graph_timeline.json</span>，自动解析
+                <span class="kbd">started</span> / <span class="kbd">finished</span> / <span class="kbd">failed</span> /
+                <span class="kbd">skipped</span>。
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">运行快照</div>
+            <div id="historyStatus" class="hint">正在读取快照...</div>
+            <div id="historyList" class="history-list"></div>
+            <div class="button-row">
+              <button id="refreshHistory" class="secondary">刷新</button>
+              <button id="clearHistory" class="secondary">全部删除</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">视角控制</div>
+            <div class="field-grid">
+              <div>
+                <label for="viewMode">视图模式</label>
+                <select id="viewMode">
+                  <option value="overview">总览模式</option>
+                  <option value="packet">单 packet 模式</option>
+                </select>
+              </div>
+              <div>
+                <label for="packetSelect">Packet 过滤</label>
+                <select id="packetSelect" disabled>
+                  <option value="__all__">全部 packet</option>
+                </select>
+              </div>
+              <div>
+                <label for="packetSearch">快速定位 packet</label>
+                <input id="packetSearch" type="text" placeholder="例如 42 / 10" />
+              </div>
+              <div>
+                <label for="packetsPerView">总览窗口大小</label>
+                <input id="packetsPerView" type="text" value="15" placeholder="例如 15" />
+              </div>
+              <div>
+                <label for="packetWindow">滚动窗口</label>
+                <input id="packetWindow" type="range" min="0" max="0" value="0" disabled />
+                <div id="packetWindowLabel" class="hint" style="margin-top: 8px">未加载数据</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">事件过滤</div>
+            <div class="toggle-grid">
+              <label class="toggle">
+                <input id="showFinished" type="checkbox" checked />
+                <span><strong>显示 finished</strong>保留正常执行路径。</span>
+              </label>
+              <label class="toggle">
+                <input id="showFailed" type="checkbox" checked />
+                <span><strong>显示 failed</strong>观察异常节点的位置和结束时刻。</span>
+              </label>
+              <label class="toggle">
+                <input id="showSkipped" type="checkbox" checked />
+                <span><strong>显示 skipped</strong>查看失败/短路后的传播影响。</span>
+              </label>
+              <label class="toggle">
+                <input id="compact" type="checkbox" />
+                <span><strong>紧凑排布</strong>让总览模式容纳更多 packet 行。</span>
+              </label>
+              <label class="toggle">
+                <input id="autoTimeAxis" type="checkbox" checked />
+                <span><strong>按窗口自动缩放</strong>适合看局部细节。</span>
+              </label>
+              <label class="toggle">
+                <input id="zeroAtWindowStart" type="checkbox" />
+                <span><strong>窗口起点归零</strong>只在自动时间轴下生效。</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="section-title">节点选择</div>
+            <div class="list-shell">
+              <div>
+                <label for="nodeSearch">节点搜索</label>
+                <input id="nodeSearch" type="text" placeholder="例如 preprocess / output / z" />
+              </div>
+              <div id="nodeList" class="node-list"></div>
+              <div class="button-row">
+                <button id="selectAllNodes" class="secondary" disabled>全选</button>
+                <button id="clearNodes" class="secondary" disabled>清空</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <main class="column main-column">
+          <section class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-label">总 Packet</div>
+              <div id="metricPackets" class="metric-value">-</div>
+              <div id="metricPacketsMeta" class="metric-meta">等待加载</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">总 Node</div>
+              <div id="metricNodes" class="metric-value">-</div>
+              <div id="metricNodesMeta" class="metric-meta">等待加载</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">总 Event</div>
+              <div id="metricEvents" class="metric-value">-</div>
+              <div id="metricEventsMeta" class="metric-meta">等待加载</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">当前 Packet</div>
+              <div id="metricVisiblePackets" class="metric-value">-</div>
+              <div id="metricVisiblePacketsMeta" class="metric-meta">等待加载</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">当前 Node</div>
+              <div id="metricVisibleNodes" class="metric-value">-</div>
+              <div id="metricVisibleNodesMeta" class="metric-meta">等待加载</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">最长区间</div>
+              <div id="metricPeak" class="metric-value">-</div>
+              <div id="metricPeakMeta" class="metric-meta">等待加载</div>
+            </div>
+          </section>
+
+          <section class="plot-card">
+            <div class="plot-head">
+              <h2>执行时间轴</h2>
+              <div id="subtitle" class="plot-subtitle">上传 timeline JSON 后开始渲染。</div>
+            </div>
+            <div id="activeScope" class="scope-bar"></div>
+            <div class="plot-stage">
+              <div id="plot"></div>
+              <div id="plotPlaceholder" class="plot-placeholder">
+                <div>
+                  <h3 id="plotPlaceholderTitle">等待数据</h3>
+                  <p id="plotPlaceholderText">加载 `graph_timeline.json` 之后，这里会显示 GryFlux pipeline 的时间分布、节点失败位置和 skipped 传播轨迹。</p>
+                </div>
+              </div>
+            </div>
+            <div class="plot-foot">
+              <div id="timeRangeLabel">时间范围：-</div>
+              <div>当前入口：<span class="kbd">/profiler</span> · 支持运行快照与本地 JSON</div>
+            </div>
+          </section>
+        </main>
+
+        <aside class="column side-rail right-rail">
+          <div class="panel">
+            <div class="section-title">状态标记</div>
+            <div class="legend-note">
+              <div class="legend-item"><span class="legend-swatch ok"></span><span>finished：正常执行区间</span></div>
+              <div class="legend-item"><span class="legend-swatch fail"></span><span>failed：执行区间 + 末端失败标记</span></div>
+              <div class="legend-item"><span class="legend-swatch skip"></span><span>skipped：未执行，通常代表下游快速跳过</span></div>
+            </div>
+          </div>
+
+          <div class="panel scroll-panel">
+            <div class="section-title">当前视角</div>
+            <div id="currentSnapshot" class="snapshot"></div>
+          </div>
+
+          <div class="panel scroll-panel">
+            <div class="section-title">热点节点</div>
+            <div id="nodeHotspots" class="insight-list"></div>
+          </div>
+
+          <div class="panel scroll-panel">
+            <div class="section-title">窗口 Packet 切片</div>
+            <div id="packetPreview" class="packet-list"></div>
+          </div>
+        </aside>
+      </section>
+    </div>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const nf = new Intl.NumberFormat("zh-CN");
+      const DEFAULT_PACKETS_PER_VIEW = 15;
+
+      const state = {
+        loaded: false,
+        rawEvents: [],
+        intervals: [],
+        skipped: [],
+        intervalsByPacket: new Map(),
+        skippedByPacket: new Map(),
+        packets: [],
+        nodes: [],
+        refNs: 0,
+        globalMaxMs: 0,
+        overviewStartIndex: 0,
+        eventTypeCounts: {},
+        nodeStats: new Map(),
+        packetStats: new Map(),
+        snapshots: [],
+        currentSnapshotId: "",
+        snapshotLimits: { maxSnapshots: 0, maxBytes: 0, totalBytes: 0 },
+      };
+
+      let resizeObserver = null;
+      let resizeDebounceTimer = null;
+      let scrollRafPending = false;
+      let pendingScrollRender = false;
+      let lastScrolledAtMs = 0;
+      let wheelDeltaAccum = 0;
+      let wheelAccumTimeMs = 0;
+      let plotInitialized = false;
+      let isPlotUpdating = false;
+      let lastRenderCause = "ui";
+      let currentUirevision = "gryflux:init";
+      const PLOT_CONFIG = { responsive: false, displaylogo: false, scrollZoom: false, doubleClick: "reset" };
+
+      function toMs(ns, refNs) {
+        return (ns - refNs) / 1e6;
+      }
+
+      function clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+      }
+
+      function isNumericString(value) {
+        return /^-?\d+(\.\d+)?$/.test(String(value));
+      }
+
+      function sortPacketIds(packetIds) {
+        const numeric = [];
+        const other = [];
+        for (const packet of packetIds) {
+          if (isNumericString(packet)) numeric.push(packet);
+          else other.push(packet);
+        }
+        numeric.sort((a, b) => Number(a) - Number(b));
+        other.sort();
+        return [...numeric, ...other];
+      }
+
+      function parsePositiveInt(text, fallback) {
+        const raw = String(text ?? "").trim();
+        if (!raw) return fallback;
+        const value = Number(raw);
+        if (!Number.isFinite(value)) return fallback;
+        const floored = Math.floor(value);
+        if (floored <= 0) return fallback;
+        return clamp(floored, 1, 300);
+      }
+
+      function escapeHtml(text) {
+        return String(text)
+          .replaceAll("&", "&amp;")
+          .replaceAll("<", "&lt;")
+          .replaceAll(">", "&gt;")
+          .replaceAll('"', "&quot;")
+          .replaceAll("'", "&#39;");
+      }
+
+      function formatCount(value) {
+        return nf.format(Number(value || 0));
+      }
+
+      function formatBytes(value) {
+        const bytes = Number(value || 0);
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function formatSnapshotTime(snapshot) {
+        const timestampMs = Number(snapshot.created_at_ns || 0) / 1e6;
+        if (!Number.isFinite(timestampMs) || timestampMs <= 0) return "未知时间";
+        return new Date(timestampMs).toLocaleString("zh-CN", { hour12: false });
+      }
+
+      function renderSnapshotHistory() {
+        const list = $("historyList");
+        list.innerHTML = "";
+
+        const limits = state.snapshotLimits;
+        $("historyStatus").textContent = state.snapshots.length
+          ? `${state.snapshots.length} / ${limits.maxSnapshots} 份 · ${formatBytes(limits.totalBytes)} / ${formatBytes(limits.maxBytes)}`
+          : "暂无运行快照，可返回工作台运行一张图。";
+        $("clearHistory").disabled = state.snapshots.length === 0;
+
+        for (const snapshot of state.snapshots) {
+          const row = document.createElement("div");
+          row.className = `history-row${snapshot.id === state.currentSnapshotId ? " active" : ""}`;
+          row.innerHTML = `
+            <div class="history-copy">
+              <strong title="${escapeHtml(snapshot.graph_id || snapshot.id)}">${escapeHtml(snapshot.graph_id || "未知图")}</strong>
+              <small>${escapeHtml(formatSnapshotTime(snapshot))} · ${escapeHtml(formatBytes(snapshot.size_bytes))}</small>
+            </div>
+            <div class="history-actions">
+              <button class="secondary" data-open-snapshot="${escapeHtml(snapshot.id)}">打开</button>
+              <button class="secondary" data-delete-snapshot="${escapeHtml(snapshot.id)}">删除</button>
+            </div>`;
+          row.querySelector("[data-open-snapshot]").addEventListener("click", () => loadServerSnapshot(snapshot.id));
+          row.querySelector("[data-delete-snapshot]").addEventListener("click", () => deleteServerSnapshot(snapshot.id));
+          list.appendChild(row);
+        }
+      }
+
+      async function refreshSnapshotHistory() {
+        const response = await fetch("/api/profiler/snapshots");
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "读取快照列表失败");
+        state.snapshots = data.snapshots || [];
+        state.snapshotLimits = {
+          maxSnapshots: Number(data.max_snapshots || 0),
+          maxBytes: Number(data.max_total_bytes || 0),
+          totalBytes: Number(data.total_bytes || 0),
+        };
+        renderSnapshotHistory();
+        return state.snapshots;
+      }
+
+      async function loadServerSnapshot(id) {
+        try {
+          $("historyStatus").textContent = "正在加载快照...";
+          const response = await fetch(`/api/profiler/snapshots/${encodeURIComponent(id)}`);
+          const text = await response.text();
+          if (!response.ok) throw new Error(text || "快照加载失败");
+          loadTimelineJsonText(text);
+          state.currentSnapshotId = id;
+          resetUiState();
+          renderSnapshotHistory();
+          render("ui");
+          schedulePlotResize();
+          history.replaceState(null, "", `/profiler?snapshot=${encodeURIComponent(id)}`);
+        } catch (error) {
+          console.error(error);
+          $("historyStatus").textContent = `加载失败：${error.message || error}`;
+        }
+      }
+
+      async function deleteServerSnapshot(id) {
+        if (!confirm("删除这份 profiler 快照？此操作无法撤销。")) return;
+        try {
+          const response = await fetch(`/api/profiler/snapshots/${encodeURIComponent(id)}`, { method: "DELETE" });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || "删除失败");
+          const deletedCurrent = state.currentSnapshotId === id;
+          const snapshots = await refreshSnapshotHistory();
+          if (deletedCurrent) {
+            if (snapshots.length) await loadServerSnapshot(snapshots[0].id);
+            else window.location.replace("/profiler");
+          }
+        } catch (error) {
+          console.error(error);
+          alert(`删除快照失败：${error.message || error}`);
+        }
+      }
+
+      async function clearServerSnapshots() {
+        if (!state.snapshots.length || !confirm(`删除全部 ${state.snapshots.length} 份 profiler 快照？此操作无法撤销。`)) return;
+        try {
+          const response = await fetch("/api/profiler/snapshots", { method: "DELETE" });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.error || "删除失败");
+          window.location.replace("/profiler");
+        } catch (error) {
+          console.error(error);
+          alert(`清空快照失败：${error.message || error}`);
+        }
+      }
+
+      async function initializeSnapshotHistory() {
+        try {
+          const snapshots = await refreshSnapshotHistory();
+          const requested = new URLSearchParams(window.location.search).get("snapshot");
+          const requestedExists = requested && snapshots.some((snapshot) => snapshot.id === requested);
+          const target = requestedExists ? requested : snapshots.length ? snapshots[0].id : "";
+          if (target) await loadServerSnapshot(target);
+        } catch (error) {
+          console.error(error);
+          $("historyStatus").textContent = `快照服务不可用：${error.message || error}`;
+        }
+      }
+
+      function chooseTimeUnitFromMs(spanMs) {
+        const abs = Math.abs(spanMs);
+        if (abs < 1.0) return { unit: "us", msToUnit: 1000.0 };
+        if (abs < 1000.0) return { unit: "ms", msToUnit: 1.0 };
+        if (abs < 60000.0) return { unit: "s", msToUnit: 1.0 / 1000.0 };
+        return { unit: "min", msToUnit: 1.0 / 60000.0 };
+      }
+
+      function formatTimeValue(value, unit) {
+        const abs = Math.abs(value);
+        if (unit === "us") return abs >= 100 ? value.toFixed(0) : value.toFixed(1);
+        if (unit === "ms") return abs >= 100 ? value.toFixed(1) : value.toFixed(2);
+        if (unit === "s") return abs >= 30 ? value.toFixed(2) : value.toFixed(3);
+        return abs >= 10 ? value.toFixed(2) : value.toFixed(3);
+      }
+
+      function formatMsLabel(ms) {
+        if (!Number.isFinite(ms)) return "-";
+        const abs = Math.abs(ms);
+        if (abs < 1) return `${formatTimeValue(ms * 1000, "us")} us`;
+        if (abs < 1000) return `${formatTimeValue(ms, "ms")} ms`;
+        if (abs < 60000) return `${formatTimeValue(ms / 1000, "s")} s`;
+        return `${formatTimeValue(ms / 60000, "min")} min`;
+      }
+
+      function updateSubtitle(text) {
+        $("subtitle").textContent = text;
+      }
+
+      function setTimeRangeLabel(text) {
+        $("timeRangeLabel").textContent = text;
+      }
+
+      function showPlotPlaceholder(title, text) {
+        $("plotPlaceholderTitle").textContent = title;
+        $("plotPlaceholderText").textContent = text;
+        $("plotPlaceholder").classList.remove("hidden");
+      }
+
+      function hidePlotPlaceholder() {
+        $("plotPlaceholder").classList.add("hidden");
+      }
+
+      function purgePlot() {
+        try {
+          Plotly.purge("plot");
+        } catch (_) {
+        }
+        plotInitialized = false;
+      }
+
+      function nodeColorMap(nodes) {
+        const palette = [
+          "#2f6db7",
+          "#1f746d",
+          "#b55a2a",
+          "#7f4db0",
+          "#a63e37",
+          "#38753d",
+          "#c48a22",
+          "#356184",
+          "#967040",
+          "#5f7d92",
+          "#93663a",
+          "#28615d",
+        ];
+        const map = {};
+        nodes.forEach((node, index) => {
+          map[node] = palette[index % palette.length];
+        });
+        return map;
+      }
+
+      function safePlotResize() {
+        const div = $("plot");
+        if (!div || !plotInitialized) return;
+        try {
+          Plotly.relayout(div, {
+            width: Math.max(320, Math.floor(div.clientWidth || 0)),
+            height: Math.max(320, Math.floor(div.clientHeight || 0)),
+          });
+        } catch (_) {
+        }
+      }
+
+      function schedulePlotResize() {
+        if (isPlotUpdating) return;
+        requestAnimationFrame(() => safePlotResize());
+        if (resizeDebounceTimer) clearTimeout(resizeDebounceTimer);
+        resizeDebounceTimer = setTimeout(() => safePlotResize(), 120);
+      }
+
+      function ensureResizeObserverInstalled() {
+        if (resizeObserver) return;
+        const plot = $("plot");
+        if (!plot) return;
+        resizeObserver = new ResizeObserver(() => schedulePlotResize());
+        resizeObserver.observe(plot);
+      }
+
+      function getPlotContainerSize() {
+        const div = $("plot");
+        if (!div) return { width: 800, height: 600 };
+        return {
+          width: Math.max(320, Math.floor(div.clientWidth || 0)),
+          height: Math.max(420, Math.floor(div.clientHeight || 0)),
+        };
+      }
+
+      function applyPlot(traces, layout) {
+        ensureResizeObserverInstalled();
+        const { width, height } = getPlotContainerSize();
+        layout.autosize = false;
+        layout.width = width;
+        layout.height = height;
+        layout.transition = lastRenderCause === "scroll" ? { duration: 140, easing: "cubic-in-out" } : { duration: 0 };
+        layout.uirevision = currentUirevision;
+
+        if (!plotInitialized) {
+          plotInitialized = true;
+          isPlotUpdating = true;
+          return Plotly.newPlot("plot", traces, layout, PLOT_CONFIG).then(() => {
+            isPlotUpdating = false;
+            schedulePlotResize();
+          });
+        }
+
+        isPlotUpdating = true;
+        return Plotly.react("plot", traces, layout, PLOT_CONFIG).then(() => {
+          isPlotUpdating = false;
+        });
+      }
+
+      function requestScrollRender() {
+        if (scrollRafPending) return;
+        scrollRafPending = true;
+        requestAnimationFrame(() => {
+          scrollRafPending = false;
+          if (!pendingScrollRender) return;
+          const now = performance.now();
+          if (isPlotUpdating || now - lastScrolledAtMs < 80) {
+            requestScrollRender();
+            return;
+          }
+          pendingScrollRender = false;
+          render("scroll");
+        });
+      }
+
+      function buildNodeAndPacketStats(intervals, skipped) {
+        const nodeStats = new Map();
+        const packetStats = new Map();
+
+        const ensureNode = (node) => {
+          if (!nodeStats.has(node)) {
+            nodeStats.set(node, { node, finished: 0, failed: 0, skipped: 0, totalMs: 0, maxMs: 0 });
+          }
+          return nodeStats.get(node);
+        };
+
+        const ensurePacket = (packet) => {
+          if (!packetStats.has(packet)) {
+            packetStats.set(packet, {
+              packet,
+              intervalCount: 0,
+              failed: 0,
+              skipped: 0,
+              firstNs: null,
+              lastNs: null,
+            });
+          }
+          return packetStats.get(packet);
+        };
+
+        for (const row of intervals) {
+          const node = ensureNode(row.node);
+          const packet = ensurePacket(row.packet);
+          const durationMs = row.durationNs / 1e6;
+          node.totalMs += durationMs;
+          node.maxMs = Math.max(node.maxMs, durationMs);
+          if (row.status === "failed") node.failed += 1;
+          else node.finished += 1;
+
+          packet.intervalCount += 1;
+          if (row.status === "failed") packet.failed += 1;
+          packet.firstNs = packet.firstNs === null ? row.startNs : Math.min(packet.firstNs, row.startNs);
+          packet.lastNs = packet.lastNs === null ? row.endNs : Math.max(packet.lastNs, row.endNs);
+        }
+
+        for (const row of skipped) {
+          ensureNode(row.node).skipped += 1;
+          const packet = ensurePacket(row.packet);
+          packet.skipped += 1;
+          packet.firstNs = packet.firstNs === null ? row.timestampNs : Math.min(packet.firstNs, row.timestampNs);
+          packet.lastNs = packet.lastNs === null ? row.timestampNs : Math.max(packet.lastNs, row.timestampNs);
+        }
+
+        return { nodeStats, packetStats };
+      }
+
+      function loadTimelineJsonText(text) {
+        const parsed = JSON.parse(text);
+        const events = Array.isArray(parsed) ? parsed : Array.isArray(parsed && parsed.events) ? parsed.events : [];
+        if (!events.length) {
+          throw new Error("没有找到 events，预期格式是 { events: [...] }。");
+        }
+
+        const started = new Map();
+        const intervals = [];
+        const skipped = [];
+        const packets = new Set();
+        const nodes = new Set();
+        const typeCounts = {};
+        let minTs = null;
+
+        const takeStarted = (key) => {
+          const queue = started.get(key);
+          if (!queue || !queue.length) return null;
+          const item = queue.shift();
+          if (!queue.length) started.delete(key);
+          return item;
+        };
+
+        for (const evt of events) {
+          const packetRaw = evt.packet_id ?? evt.packet ?? evt.packetId;
+          const nodeRaw = evt.node ?? evt.nodeId;
+          const type = String(evt.type ?? "").trim();
+          const timestampNs = Number(evt.timestamp_ns ?? evt.timestampNs ?? 0);
+          if (packetRaw === undefined || nodeRaw === undefined || !type || !timestampNs) continue;
+
+          const packet = String(packetRaw);
+          const node = String(nodeRaw);
+          packets.add(packet);
+          nodes.add(node);
+          minTs = minTs === null ? timestampNs : Math.min(minTs, timestampNs);
+          typeCounts[type] = (typeCounts[type] || 0) + 1;
+
+          const key = `${packet}|||${node}`;
+          if (type === "started") {
+            if (!started.has(key)) started.set(key, []);
+            started.get(key).push({
+              timestampNs,
+              thread: evt.thread ?? null,
+            });
+            continue;
+          }
+
+          if (type === "finished" || type === "failed") {
+            const start = takeStarted(key);
+            if (!start) continue;
+            const row = {
+              packet,
+              node,
+              startNs: start.timestampNs,
+              endNs: timestampNs,
+              durationNs: Number(evt.duration_ns ?? evt.durationNs ?? Math.max(0, timestampNs - start.timestampNs)),
+              thread: evt.thread ?? start.thread ?? null,
+              status: type,
+            };
+            intervals.push(row);
+            continue;
+          }
+
+          if (type === "skipped") {
+            skipped.push({
+              packet,
+              node,
+              timestampNs,
+              thread: evt.thread ?? null,
+              status: "skipped",
+            });
+          }
+        }
+
+        let globalMaxMs = 0;
+        const refNs = minTs ?? 0;
+        for (const row of intervals) {
+          globalMaxMs = Math.max(globalMaxMs, toMs(row.endNs, refNs));
+        }
+        for (const row of skipped) {
+          globalMaxMs = Math.max(globalMaxMs, toMs(row.timestampNs, refNs));
+        }
+
+        const sortedPackets = sortPacketIds(Array.from(packets));
+        const sortedNodes = Array.from(nodes).sort();
+        const intervalsByPacket = new Map();
+        const skippedByPacket = new Map();
+
+        for (const row of intervals) {
+          if (!intervalsByPacket.has(row.packet)) intervalsByPacket.set(row.packet, []);
+          intervalsByPacket.get(row.packet).push(row);
+        }
+        for (const row of skipped) {
+          if (!skippedByPacket.has(row.packet)) skippedByPacket.set(row.packet, []);
+          skippedByPacket.get(row.packet).push(row);
+        }
+
+        const stats = buildNodeAndPacketStats(intervals, skipped);
+
+        state.loaded = true;
+        state.rawEvents = events;
+        state.intervals = intervals;
+        state.skipped = skipped;
+        state.intervalsByPacket = intervalsByPacket;
+        state.skippedByPacket = skippedByPacket;
+        state.packets = sortedPackets;
+        state.nodes = sortedNodes;
+        state.refNs = refNs;
+        state.globalMaxMs = globalMaxMs;
+        state.eventTypeCounts = typeCounts;
+        state.nodeStats = stats.nodeStats;
+        state.packetStats = stats.packetStats;
+
+        rebuildPacketSelect();
+        rebuildNodeList();
+        enableControls();
+        syncOverviewWindowControls();
+        updateSubtitle(`已加载 ${formatCount(state.packets.length)} 个 packet、${formatCount(state.nodes.length)} 个 node、${formatCount(events.length)} 条 event。`);
+      }
+
+      function enableControls() {
+        $("renderBtn").disabled = !state.loaded;
+        $("resetBtn").disabled = !state.loaded;
+        $("packetSelect").disabled = !state.loaded;
+        $("selectAllNodes").disabled = !state.loaded;
+        $("clearNodes").disabled = !state.loaded;
+      }
+
+      function rebuildPacketSelect() {
+        const select = $("packetSelect");
+        select.innerHTML = "";
+        const all = document.createElement("option");
+        all.value = "__all__";
+        all.textContent = "全部 packet";
+        select.appendChild(all);
+
+        for (const packet of state.packets) {
+          const option = document.createElement("option");
+          option.value = packet;
+          option.textContent = packet;
+          select.appendChild(option);
+        }
+        select.value = "__all__";
+      }
+
+      function getSelectedNodes() {
+        return Array.from(document.querySelectorAll('input[data-node-checkbox="1"]'))
+          .filter((input) => input.checked)
+          .map((input) => input.value);
+      }
+
+      function rebuildNodeList() {
+        const list = $("nodeList");
+        const previousSelection = new Set(getSelectedNodes());
+        const usePreviousSelection = previousSelection.size > 0;
+        const query = ($("nodeSearch").value || "").trim().toLowerCase();
+        list.innerHTML = "";
+
+        for (const node of state.nodes) {
+          if (query && !node.toLowerCase().includes(query)) continue;
+          const stats = state.nodeStats.get(node) || { finished: 0, failed: 0, skipped: 0, totalMs: 0, maxMs: 0 };
+          const label = document.createElement("label");
+          label.className = "node-item";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.value = node;
+          checkbox.checked = usePreviousSelection ? previousSelection.has(node) : true;
+          checkbox.setAttribute("data-node-checkbox", "1");
+          checkbox.addEventListener("change", () => render("ui"));
+
+          const copy = document.createElement("div");
+          copy.innerHTML =
+            `<strong>${escapeHtml(node)}</strong>` +
+            `<small>` +
+            `finished ${formatCount(stats.finished)} · failed ${formatCount(stats.failed)} · skipped ${formatCount(stats.skipped)}<br />` +
+            `总耗时 ${escapeHtml(formatMsLabel(stats.totalMs))} · 峰值 ${escapeHtml(formatMsLabel(stats.maxMs))}` +
+            `</small>`;
+
+          label.appendChild(checkbox);
+          label.appendChild(copy);
+          list.appendChild(label);
+        }
+
+        if (!list.children.length) {
+          list.innerHTML = `<div class="hint" style="padding: 12px">没有匹配的节点。</div>`;
+        }
+      }
+
+      function syncOverviewWindowControls() {
+        if (!state.loaded) return;
+        const perView = parsePositiveInt($("packetsPerView").value, DEFAULT_PACKETS_PER_VIEW);
+        $("packetsPerView").value = String(perView);
+
+        const maxStart = Math.max(0, state.packets.length - perView);
+        state.overviewStartIndex = clamp(state.overviewStartIndex, 0, maxStart);
+        const slider = $("packetWindow");
+        slider.min = "0";
+        slider.max = String(maxStart);
+        slider.value = String(state.overviewStartIndex);
+        slider.disabled = maxStart === 0;
+
+        const startIndex = state.overviewStartIndex;
+        const endIndex = Math.min(state.packets.length, startIndex + perView);
+        const firstPacket = state.packets[startIndex] ?? "-";
+        const lastPacket = state.packets[endIndex - 1] ?? "-";
+        $("packetWindowLabel").textContent =
+          endIndex > startIndex
+            ? `当前窗口：第 ${formatCount(startIndex + 1)} - ${formatCount(endIndex)} 个 packet（id ${firstPacket} .. ${lastPacket}）`
+            : "当前窗口为空";
+      }
+
+      function ensurePacketModeValid() {
+        if ($("viewMode").value !== "packet") return;
+        if ($("packetSelect").value === "__all__" && state.packets.length) {
+          $("packetSelect").value = state.packets[0];
+        }
+      }
+
+      function getUiState() {
+        const selectedNodes = getSelectedNodes();
+        return {
+          viewMode: $("viewMode").value,
+          packetFilter: $("packetSelect").value,
+          packetsPerView: parsePositiveInt($("packetsPerView").value, DEFAULT_PACKETS_PER_VIEW),
+          showFinished: $("showFinished").checked,
+          showFailed: $("showFailed").checked,
+          showSkipped: $("showSkipped").checked,
+          compact: $("compact").checked,
+          autoTimeAxis: $("autoTimeAxis").checked,
+          zeroAtWindowStart: $("zeroAtWindowStart").checked,
+          selectedNodes,
+        };
+      }
+
+      function resolvePacketsInView(ui) {
+        if (!state.loaded) return [];
+        if (ui.packetFilter !== "__all__") return [ui.packetFilter];
+        if (ui.viewMode === "packet") return state.packets.length ? [state.packets[0]] : [];
+        const maxStart = Math.max(0, state.packets.length - ui.packetsPerView);
+        const start = clamp(state.overviewStartIndex, 0, maxStart);
+        return state.packets.slice(start, start + ui.packetsPerView);
+      }
+
+      function filterData(ui, packetsInView) {
+        const packetSet = new Set(packetsInView);
+        const selectedNodes = new Set(ui.selectedNodes);
+        const nodeMatches = (node) => selectedNodes.size === 0 || selectedNodes.has(node);
+
+        const intervals = [];
+        const skipped = [];
+
+        for (const packet of packetsInView) {
+          const rows = state.intervalsByPacket.get(packet) || [];
+          for (const row of rows) {
+            if (!nodeMatches(row.node)) continue;
+            if (row.status === "finished" && !ui.showFinished) continue;
+            if (row.status === "failed" && !ui.showFailed) continue;
+            intervals.push(row);
+          }
+        }
+
+        if (ui.showSkipped) {
+          for (const packet of packetsInView) {
+            const rows = state.skippedByPacket.get(packet) || [];
+            for (const row of rows) {
+              if (!packetSet.has(row.packet)) continue;
+              if (!nodeMatches(row.node)) continue;
+              skipped.push(row);
+            }
+          }
+        }
+
+        return { intervals, skipped };
+      }
+
+      function computeWindowRefNs(intervals, skipped) {
+        let minNs = null;
+        let maxNs = null;
+
+        for (const row of intervals) {
+          minNs = minNs === null ? row.startNs : Math.min(minNs, row.startNs);
+          maxNs = maxNs === null ? row.endNs : Math.max(maxNs, row.endNs);
+        }
+        for (const row of skipped) {
+          minNs = minNs === null ? row.timestampNs : Math.min(minNs, row.timestampNs);
+          maxNs = maxNs === null ? row.timestampNs : Math.max(maxNs, row.timestampNs);
+        }
+
+        const refNs = minNs === null ? state.refNs : minNs;
+        const spanMs = maxNs === null ? 0 : Math.max(0, (maxNs - refNs) / 1e6);
+        return { refNs, maxNs: maxNs ?? refNs, spanMs };
+      }
+
+      function summarizeView(intervals, skipped, packetsInView) {
+        const visibleNodes = new Set();
+        let failedCount = 0;
+        let totalDurationMs = 0;
+        let maxDurationMs = 0;
+
+        for (const row of intervals) {
+          visibleNodes.add(row.node);
+          const durationMs = row.durationNs / 1e6;
+          totalDurationMs += durationMs;
+          maxDurationMs = Math.max(maxDurationMs, durationMs);
+          if (row.status === "failed") failedCount += 1;
+        }
+        for (const row of skipped) {
+          visibleNodes.add(row.node);
+        }
+
+        const windowInfo = computeWindowRefNs(intervals, skipped);
+        return {
+          packetCount: packetsInView.length,
+          visibleNodeCount: visibleNodes.size,
+          intervalCount: intervals.length,
+          skippedCount: skipped.length,
+          failedCount,
+          avgDurationMs: intervals.length ? totalDurationMs / intervals.length : 0,
+          maxDurationMs,
+          spanMs: windowInfo.spanMs,
+          refNs: windowInfo.refNs,
+        };
+      }
+
+      function setMetric(id, value, meta) {
+        $(id).textContent = value;
+        $(`${id}Meta`).textContent = meta;
+      }
+
+      function updateMetrics(ui, viewStats, packetsInView) {
+        const typeCounts = state.eventTypeCounts;
+        setMetric("metricPackets", state.loaded ? formatCount(state.packets.length) : "-", state.loaded ? `窗口 ${formatCount(packetsInView.length)} 个` : "等待加载");
+        setMetric("metricNodes", state.loaded ? formatCount(state.nodes.length) : "-", state.loaded ? `当前可见 ${formatCount(viewStats.visibleNodeCount)} 个` : "等待加载");
+        setMetric(
+          "metricEvents",
+          state.loaded ? formatCount(state.rawEvents.length) : "-",
+          state.loaded
+            ? `started ${formatCount(typeCounts.started || 0)} · skipped ${formatCount(typeCounts.skipped || 0)}`
+            : "等待加载"
+        );
+        setMetric(
+          "metricVisiblePackets",
+          state.loaded ? formatCount(viewStats.packetCount) : "-",
+          state.loaded ? `${ui.viewMode === "packet" ? "单包模式" : "窗口切片"}` : "等待加载"
+        );
+        setMetric(
+          "metricVisibleNodes",
+          state.loaded ? formatCount(viewStats.visibleNodeCount) : "-",
+          state.loaded ? `区间 ${formatCount(viewStats.intervalCount)} · skipped ${formatCount(viewStats.skippedCount)}` : "等待加载"
+        );
+        setMetric(
+          "metricPeak",
+          state.loaded && viewStats.intervalCount ? formatMsLabel(viewStats.maxDurationMs) : "-",
+          state.loaded
+            ? `平均 ${viewStats.intervalCount ? formatMsLabel(viewStats.avgDurationMs) : "-"} · failed ${formatCount(viewStats.failedCount)}`
+            : "等待加载"
+        );
+      }
+
+      function updateScopeBar(ui, packetsInView, viewStats) {
+        const selectedNodeCount = ui.selectedNodes.length;
+        const statusText = [
+          ui.showFinished ? "finished" : null,
+          ui.showFailed ? "failed" : null,
+          ui.showSkipped ? "skipped" : null,
+        ]
+          .filter(Boolean)
+          .join(" / ");
+
+        const chips = [
+          `模式 <strong>${ui.viewMode === "overview" ? "总览" : "单包"}</strong>`,
+          `packet <strong>${ui.packetFilter === "__all__" ? `${formatCount(packetsInView.length)} 个` : escapeHtml(ui.packetFilter)}</strong>`,
+          `节点 <strong>${selectedNodeCount ? formatCount(selectedNodeCount) : "全部"}</strong>`,
+          `状态 <strong>${statusText || "无"}</strong>`,
+          `时间轴 <strong>${ui.autoTimeAxis ? "自动窗口" : "全局固定"}</strong>`,
+          `归零 <strong>${ui.zeroAtWindowStart && ui.autoTimeAxis ? "窗口起点" : "运行起点"}</strong>`,
+          `最长区间 <strong>${viewStats.intervalCount ? formatMsLabel(viewStats.maxDurationMs) : "-"}</strong>`,
+        ];
+        $("activeScope").innerHTML = chips.map((chip) => `<div class="scope-chip">${chip}</div>`).join("");
+      }
+
+      function renderCurrentSnapshot(ui, viewStats, packetsInView) {
+        if (!state.loaded) {
+          $("currentSnapshot").innerHTML = `<div class="snapshot-row"><div class="snapshot-key">状态</div><div class="snapshot-value">等待加载 timeline 文件。</div></div>`;
+          return;
+        }
+
+        const firstPacket = packetsInView[0] ?? "-";
+        const lastPacket = packetsInView[packetsInView.length - 1] ?? "-";
+        const rows = [
+          ["模式", ui.viewMode === "overview" ? "总览模式" : "单 packet 模式"],
+          ["Packet 范围", packetsInView.length ? `${firstPacket} .. ${lastPacket}` : "空窗口"],
+          ["可见事件", `${formatCount(viewStats.intervalCount)} 个区间，${formatCount(viewStats.skippedCount)} 个 skipped`],
+          ["失败密度", `${formatCount(viewStats.failedCount)} 个 failed，平均 ${viewStats.intervalCount ? formatMsLabel(viewStats.avgDurationMs) : "-"}`],
+          ["时间跨度", viewStats.intervalCount || viewStats.skippedCount ? formatMsLabel(viewStats.spanMs) : "-"],
+          ["排布", ui.compact ? "紧凑" : "标准"],
+        ];
+
+        $("currentSnapshot").innerHTML = rows
+          .map(
+            ([key, value]) =>
+              `<div class="snapshot-row"><div class="snapshot-key">${escapeHtml(key)}</div><div class="snapshot-value">${escapeHtml(value)}</div></div>`
+          )
+          .join("");
+      }
+
+      function computeHotspots(intervals, skipped) {
+        const map = new Map();
+        const ensure = (node) => {
+          if (!map.has(node)) {
+            map.set(node, { node, totalMs: 0, count: 0, failed: 0, skipped: 0, maxMs: 0 });
+          }
+          return map.get(node);
+        };
+
+        for (const row of intervals) {
+          const entry = ensure(row.node);
+          const ms = row.durationNs / 1e6;
+          entry.totalMs += ms;
+          entry.count += 1;
+          entry.maxMs = Math.max(entry.maxMs, ms);
+          if (row.status === "failed") entry.failed += 1;
+        }
+        for (const row of skipped) {
+          ensure(row.node).skipped += 1;
+        }
+
+        return Array.from(map.values()).sort((a, b) => b.totalMs - a.totalMs || b.maxMs - a.maxMs);
+      }
+
+      function renderNodeHotspots(intervals, skipped) {
+        if (!state.loaded) {
+          $("nodeHotspots").innerHTML = `<div class="insight-row"><span class="muted">加载后显示当前窗口中最值得关注的节点。</span></div>`;
+          return;
+        }
+
+        const rows = computeHotspots(intervals, skipped).slice(0, 8);
+        if (!rows.length) {
+          $("nodeHotspots").innerHTML = `<div class="insight-row"><span class="muted">当前过滤条件下没有可展示的节点。</span></div>`;
+          return;
+        }
+
+        const peakTotal = rows[0].totalMs || 1;
+        $("nodeHotspots").innerHTML = rows
+          .map((row) => {
+            const avg = row.count ? row.totalMs / row.count : 0;
+            const width = clamp((row.totalMs / peakTotal) * 100, 6, 100);
+            return (
+              `<div class="insight-row">` +
+              `<strong>${escapeHtml(row.node)}</strong>` +
+              `<div class="muted">总耗时 ${escapeHtml(formatMsLabel(row.totalMs))} · 平均 ${escapeHtml(formatMsLabel(avg))} · 峰值 ${escapeHtml(formatMsLabel(row.maxMs))}</div>` +
+              `<div class="bar"><span style="width:${width}%"></span></div>` +
+              `<div class="muted">count ${formatCount(row.count)} · failed ${formatCount(row.failed)} · skipped ${formatCount(row.skipped)}</div>` +
+              `</div>`
+            );
+          })
+          .join("");
+      }
+
+      function renderPacketPreview(packetsInView) {
+        if (!state.loaded) {
+          $("packetPreview").innerHTML = `<div class="packet-row"><span class="muted">这里会显示当前窗口中的 packet 切片摘要。</span></div>`;
+          return;
+        }
+
+        if (!packetsInView.length) {
+          $("packetPreview").innerHTML = `<div class="packet-row"><span class="muted">当前窗口没有 packet。</span></div>`;
+          return;
+        }
+
+        const limited = packetsInView.slice(0, 10);
+        $("packetPreview").innerHTML = limited
+          .map((packet) => {
+            const stats = state.packetStats.get(packet) || { intervalCount: 0, failed: 0, skipped: 0, firstNs: null, lastNs: null };
+            const spanMs =
+              stats.firstNs !== null && stats.lastNs !== null && stats.lastNs >= stats.firstNs ? (stats.lastNs - stats.firstNs) / 1e6 : 0;
+            return (
+              `<div class="packet-row">` +
+              `<strong>Packet ${escapeHtml(packet)}</strong>` +
+              `<div class="muted">区间 ${formatCount(stats.intervalCount)} · failed ${formatCount(stats.failed)} · skipped ${formatCount(stats.skipped)}</div>` +
+              `<div class="muted">观察跨度 ${escapeHtml(formatMsLabel(spanMs))}</div>` +
+              `</div>`
+            );
+          })
+          .join("");
+      }
+
+      function resolveTimeWindow(intervals, skipped, ui, padRatio) {
+        const windowInfo = computeWindowRefNs(intervals, skipped);
+        const useWindowZero = ui.zeroAtWindowStart && ui.autoTimeAxis;
+        const plotRefNs = useWindowZero ? windowInfo.refNs : state.refNs;
+
+        let xMin = Infinity;
+        let xMax = 0;
+        if (ui.autoTimeAxis) {
+          for (const row of intervals) {
+            xMin = Math.min(xMin, toMs(row.startNs, plotRefNs));
+            xMax = Math.max(xMax, toMs(row.endNs, plotRefNs));
+          }
+          for (const row of skipped) {
+            const point = toMs(row.timestampNs, plotRefNs);
+            xMin = Math.min(xMin, point);
+            xMax = Math.max(xMax, point);
+          }
+          if (!Number.isFinite(xMin)) xMin = 0;
+          xMax = Math.max(xMax, xMin + 1e-3);
+        } else {
+          xMin = 0;
+          xMax = Math.max(1e-3, state.globalMaxMs);
+        }
+
+        const pad = (xMax - xMin) * padRatio;
+        const x0RangeMs = Math.max(0, xMin - pad);
+        const x1RangeMs = xMax + pad;
+        const unitInfo = chooseTimeUnitFromMs(x1RangeMs - x0RangeMs);
+        return {
+          plotRefNs,
+          x0RangeMs,
+          x1RangeMs,
+          x0u: x0RangeMs * unitInfo.msToUnit,
+          x1u: x1RangeMs * unitInfo.msToUnit,
+          unitInfo,
+          anchorLabel: ui.zeroAtWindowStart && ui.autoTimeAxis ? "窗口起点" : "运行起点",
+        };
+      }
+
+      function makeIntervalHover(row, plotRefNs, unitInfo) {
+        const start = toMs(row.startNs, plotRefNs) * unitInfo.msToUnit;
+        const end = toMs(row.endNs, plotRefNs) * unitInfo.msToUnit;
+        const duration = (row.durationNs / 1e6) * unitInfo.msToUnit;
+        return (
+          `Packet: ${row.packet}<br>` +
+          `Node: ${row.node}<br>` +
+          `Status: ${row.status}<br>` +
+          `Start (${unitInfo.unit}): ${formatTimeValue(start, unitInfo.unit)}<br>` +
+          `End (${unitInfo.unit}): ${formatTimeValue(end, unitInfo.unit)}<br>` +
+          `Duration (${unitInfo.unit}): ${formatTimeValue(duration, unitInfo.unit)}<br>` +
+          `Thread: ${row.thread ?? "N/A"}`
+        );
+      }
+
+      function makeSkippedHover(row, plotRefNs, unitInfo) {
+        const at = toMs(row.timestampNs, plotRefNs) * unitInfo.msToUnit;
+        return (
+          `Packet: ${row.packet}<br>` +
+          `Node: ${row.node}<br>` +
+          `Status: skipped<br>` +
+          `At (${unitInfo.unit}): ${formatTimeValue(at, unitInfo.unit)}<br>` +
+          `Thread: ${row.thread ?? "N/A"}`
+        );
+      }
+
+      function makeLayout(title, timeWindow, yAxis, extra = {}) {
+        return {
+          title: { text: title, font: { size: 15, color: "rgba(23, 32, 51, 0.88)" } },
+          font: { color: "rgba(23, 32, 51, 0.86)" },
+          paper_bgcolor: "rgba(0,0,0,0)",
+          plot_bgcolor: "rgba(0,0,0,0)",
+          dragmode: "zoom",
+          margin: { l: 112, r: 26, t: 46, b: 82 },
+          xaxis: {
+            title: `时间 (${timeWindow.unitInfo.unit})`,
+            title_standoff: 16,
+            range: [timeWindow.x0u, timeWindow.x1u],
+            gridcolor: "rgba(23, 32, 51, 0.08)",
+            zeroline: false,
+            automargin: true,
+            showticklabels: true,
+            ticks: "outside",
+            ticklen: 6,
+            tickcolor: "rgba(23, 32, 51, 0.28)",
+            linecolor: "rgba(23, 32, 51, 0.18)",
+            tickfont: { color: "rgba(23, 32, 51, 0.78)" },
+            titlefont: { color: "rgba(23, 32, 51, 0.84)" },
+          },
+          yaxis: yAxis,
+          legend: {
+            orientation: "h",
+            x: 0,
+            y: 1.08,
+            font: { size: 11, color: "rgba(23, 32, 51, 0.7)" },
+          },
+          hoverlabel: {
+            bgcolor: "rgba(255, 251, 245, 0.98)",
+            bordercolor: "rgba(23, 32, 51, 0.16)",
+            font: { size: 12, color: "rgba(23, 32, 51, 0.9)" },
+          },
+          ...extra,
+        };
+      }
+
+      function buildOverviewPlot(intervals, skipped, packetsInView, ui) {
+        const nodes = Array.from(new Set([...intervals.map((row) => row.node), ...skipped.map((row) => row.node)])).sort();
+        const colors = nodeColorMap(nodes);
+        const timeWindow = resolveTimeWindow(intervals, skipped, ui, 0.04);
+        setTimeRangeLabel(
+          `时间范围：${formatTimeValue(timeWindow.x0u, timeWindow.unitInfo.unit)} - ${formatTimeValue(
+            timeWindow.x1u,
+            timeWindow.unitInfo.unit
+          )} ${timeWindow.unitInfo.unit} · ${ui.autoTimeAxis ? "窗口自适应" : "全局固定"} · 基准 ${timeWindow.anchorLabel}`
+        );
+
+        const compact = ui.compact;
+        const rowHeight = compact ? 3.2 : 4.35;
+        const laneSpacing = rowHeight / Math.max(nodes.length + 1, 1);
+        const packetPos = {};
+        const nodeOffset = {};
+        packetsInView.forEach((packet, index) => {
+          packetPos[packet] = index * rowHeight;
+        });
+        nodes.forEach((node, index) => {
+          nodeOffset[node] = (index - (nodes.length - 1) / 2) * laneSpacing * 0.82;
+        });
+
+        const groupedIntervals = new Map();
+        const groupedSkipped = new Map();
+        for (const row of intervals) {
+          if (!groupedIntervals.has(row.node)) groupedIntervals.set(row.node, []);
+          groupedIntervals.get(row.node).push(row);
+        }
+        for (const row of skipped) {
+          if (!groupedSkipped.has(row.node)) groupedSkipped.set(row.node, []);
+          groupedSkipped.get(row.node).push(row);
+        }
+
+        const shapes = [];
+        for (let i = 0; i < packetsInView.length; i += 1) {
+          const packet = packetsInView[i];
+          const center = packetPos[packet];
+          const y0 = center - rowHeight * 0.56;
+          const y1 = center + rowHeight * 0.56;
+          if (i % 2 === 0) {
+            shapes.push({
+              type: "rect",
+              xref: "x",
+              yref: "y",
+              x0: timeWindow.x0u,
+              x1: timeWindow.x1u,
+              y0,
+              y1,
+              fillcolor: "rgba(31, 116, 109, 0.05)",
+              line: { width: 0 },
+              layer: "below",
+            });
+          }
+          shapes.push({
+            type: "line",
+            xref: "x",
+            yref: "y",
+            x0: timeWindow.x0u,
+            x1: timeWindow.x1u,
+            y0,
+            y1: y0,
+            line: { color: "rgba(23, 32, 51, 0.1)", width: 1 },
+            layer: "below",
+          });
+        }
+        if (packetsInView.length) {
+          const last = packetsInView[packetsInView.length - 1];
+          shapes.push({
+            type: "line",
+            xref: "x",
+            yref: "y",
+            x0: timeWindow.x0u,
+            x1: timeWindow.x1u,
+            y0: packetPos[last] + rowHeight * 0.56,
+            y1: packetPos[last] + rowHeight * 0.56,
+            line: { color: "rgba(23, 32, 51, 0.1)", width: 1 },
+            layer: "below",
+          });
+        }
+
+        const traces = [];
+        for (const node of nodes) {
+          const rows = groupedIntervals.get(node) || [];
+          if (rows.length) {
+            const x = [];
+            const y = [];
+            const text = [];
+            const failedX = [];
+            const failedY = [];
+            const failedText = [];
+
+            for (const row of rows) {
+              const base = packetPos[row.packet] + nodeOffset[node];
+              const x0 = toMs(row.startNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit;
+              const x1 = toMs(row.endNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit;
+              const hover = makeIntervalHover(row, timeWindow.plotRefNs, timeWindow.unitInfo);
+              x.push(x0, x1, null);
+              y.push(base, base, null);
+              text.push(hover, hover, "");
+              if (row.status === "failed") {
+                failedX.push(x1);
+                failedY.push(base);
+                failedText.push(hover);
+              }
+            }
+
+            traces.push({
+              type: "scatter",
+              mode: "lines",
+              name: node,
+              legendgroup: `node:${node}`,
+              showlegend: true,
+              x,
+              y,
+              text,
+              hoverinfo: "text",
+              line: { color: colors[node], width: compact ? 8 : 10 },
+            });
+
+            if (failedX.length) {
+              traces.push({
+                type: "scatter",
+                mode: "markers",
+                name: "failed",
+                legendgroup: "status:failed",
+                showlegend: false,
+                x: failedX,
+                y: failedY,
+                text: failedText,
+                hoverinfo: "text",
+                marker: { color: "rgba(186, 59, 56, 0.96)", size: compact ? 9 : 11, symbol: "x" },
+              });
+            }
+          }
+
+          const skips = groupedSkipped.get(node) || [];
+          if (skips.length) {
+            traces.push({
+              type: "scatter",
+              mode: "markers",
+              name: "skipped",
+              legendgroup: "status:skipped",
+              showlegend: false,
+              x: skips.map((row) => toMs(row.timestampNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit),
+              y: skips.map((row) => packetPos[row.packet] + nodeOffset[node]),
+              text: skips.map((row) => makeSkippedHover(row, timeWindow.plotRefNs, timeWindow.unitInfo)),
+              hoverinfo: "text",
+              marker: { color: "rgba(180, 122, 25, 0.9)", size: compact ? 9 : 11, symbol: "triangle-right" },
+            });
+          }
+        }
+
+        const tickvals = packetsInView.map((packet) => packetPos[packet]);
+        const ticktext = packetsInView.map((packet) => `Packet ${packet}`);
+        const yMin = tickvals.length ? Math.min(...tickvals) - rowHeight * 0.8 : -1;
+        const yMax = tickvals.length ? Math.max(...tickvals) + rowHeight * 0.8 : 1;
+
+        const layout = makeLayout(
+          "",
+          timeWindow,
+          {
+            title: "Packet",
+            fixedrange: true,
+            tickvals,
+            ticktext,
+            range: [yMin, yMax],
+            autorange: "reversed",
+            gridcolor: "rgba(23, 32, 51, 0.04)",
+            automargin: true,
+            tickfont: { color: "rgba(23, 32, 51, 0.78)" },
+            titlefont: { color: "rgba(23, 32, 51, 0.84)" },
+            linecolor: "rgba(23, 32, 51, 0.18)",
+            tickcolor: "rgba(23, 32, 51, 0.26)",
+          },
+          { shapes }
+        );
+
+        return applyPlot(traces, layout);
+      }
+
+      function buildSinglePacketPlot(intervals, skipped, packetId, ui) {
+        const nodes = Array.from(new Set([...intervals.map((row) => row.node), ...skipped.map((row) => row.node)])).sort();
+        const colors = nodeColorMap(nodes);
+        const timeWindow = resolveTimeWindow(intervals, skipped, ui, 0.06);
+        setTimeRangeLabel(
+          `时间范围：${formatTimeValue(timeWindow.x0u, timeWindow.unitInfo.unit)} - ${formatTimeValue(
+            timeWindow.x1u,
+            timeWindow.unitInfo.unit
+          )} ${timeWindow.unitInfo.unit} · ${ui.autoTimeAxis ? "窗口自适应" : "全局固定"} · 基准 ${timeWindow.anchorLabel}`
+        );
+
+        const traces = [];
+        const groupedIntervals = new Map();
+        const groupedSkipped = new Map();
+        for (const row of intervals) {
+          if (!groupedIntervals.has(row.node)) groupedIntervals.set(row.node, []);
+          groupedIntervals.get(row.node).push(row);
+        }
+        for (const row of skipped) {
+          if (!groupedSkipped.has(row.node)) groupedSkipped.set(row.node, []);
+          groupedSkipped.get(row.node).push(row);
+        }
+
+        for (const node of nodes) {
+          const rows = groupedIntervals.get(node) || [];
+          for (const row of rows) {
+            const x0 = toMs(row.startNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit;
+            const x1 = toMs(row.endNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit;
+            const hover = makeIntervalHover(row, timeWindow.plotRefNs, timeWindow.unitInfo);
+            traces.push({
+              type: "scatter",
+              mode: "lines",
+              name: node,
+              legendgroup: `node:${node}`,
+              showlegend: true,
+              x: [x0, x1],
+              y: [node, node],
+              text: [hover, hover],
+              hoverinfo: "text",
+              line: {
+                color: row.status === "failed" ? "rgba(186, 59, 56, 0.96)" : colors[node],
+                width: 10,
+              },
+            });
+            if (row.status === "failed") {
+              traces.push({
+                type: "scatter",
+                mode: "markers",
+                name: "failed",
+                legendgroup: "status:failed",
+                showlegend: false,
+                x: [x1],
+                y: [node],
+                text: [hover],
+                hoverinfo: "text",
+                marker: { color: "rgba(186, 59, 56, 0.96)", size: 12, symbol: "x" },
+              });
+            }
+          }
+
+          const rowsSkipped = groupedSkipped.get(node) || [];
+          if (rowsSkipped.length) {
+            traces.push({
+              type: "scatter",
+              mode: "markers",
+              name: "skipped",
+              legendgroup: "status:skipped",
+              showlegend: false,
+              x: rowsSkipped.map((row) => toMs(row.timestampNs, timeWindow.plotRefNs) * timeWindow.unitInfo.msToUnit),
+              y: rowsSkipped.map(() => node),
+              text: rowsSkipped.map((row) => makeSkippedHover(row, timeWindow.plotRefNs, timeWindow.unitInfo)),
+              hoverinfo: "text",
+              marker: { color: "rgba(180, 122, 25, 0.94)", size: 12, symbol: "triangle-right" },
+            });
+          }
+        }
+
+        const layout = makeLayout(`Packet ${packetId}`, timeWindow, {
+          title: "Node",
+          type: "category",
+          categoryorder: "array",
+          categoryarray: nodes,
+          fixedrange: true,
+          automargin: true,
+          gridcolor: "rgba(23, 32, 51, 0.05)",
+          tickfont: { color: "rgba(23, 32, 51, 0.78)" },
+          titlefont: { color: "rgba(23, 32, 51, 0.84)" },
+          linecolor: "rgba(23, 32, 51, 0.18)",
+          tickcolor: "rgba(23, 32, 51, 0.26)",
+        });
+
+        return applyPlot(traces, layout);
+      }
+
+      function resetUiState() {
+        $("viewMode").value = "overview";
+        $("packetSelect").value = "__all__";
+        $("packetSearch").value = "";
+        $("nodeSearch").value = "";
+        $("packetsPerView").value = String(DEFAULT_PACKETS_PER_VIEW);
+        $("showFinished").checked = true;
+        $("showFailed").checked = true;
+        $("showSkipped").checked = true;
+        $("compact").checked = false;
+        $("autoTimeAxis").checked = true;
+        $("zeroAtWindowStart").checked = false;
+        state.overviewStartIndex = 0;
+        rebuildNodeList();
+        syncOverviewWindowControls();
+      }
+
+      function render(cause = "ui") {
+        if (!state.loaded) {
+          updateMetrics({ viewMode: "overview" }, { packetCount: 0, visibleNodeCount: 0, intervalCount: 0, skippedCount: 0, failedCount: 0 }, []);
+          renderCurrentSnapshot({ viewMode: "overview", compact: false }, { packetCount: 0, intervalCount: 0, skippedCount: 0, failedCount: 0, spanMs: 0 }, []);
+          renderNodeHotspots([], []);
+          renderPacketPreview([]);
+          showPlotPlaceholder("等待数据", "加载 timeline JSON 后，这里会显示 pipeline 的时间分布。");
+          setTimeRangeLabel("时间范围：-");
+          return;
+        }
+
+        lastRenderCause = cause;
+        syncOverviewWindowControls();
+        ensurePacketModeValid();
+
+        const ui = getUiState();
+        const packetsInView = resolvePacketsInView(ui);
+        const filtered = filterData(ui, packetsInView);
+        const viewStats = summarizeView(filtered.intervals, filtered.skipped, packetsInView);
+        const selectedNodesKey = ui.selectedNodes.join(",");
+
+        updateMetrics(ui, viewStats, packetsInView);
+        updateScopeBar(ui, packetsInView, viewStats);
+        renderCurrentSnapshot(ui, viewStats, packetsInView);
+        renderNodeHotspots(filtered.intervals, filtered.skipped);
+        renderPacketPreview(packetsInView);
+
+        if (!filtered.intervals.length && !filtered.skipped.length) {
+          purgePlot();
+          updateSubtitle("当前过滤条件没有可显示的数据。");
+          setTimeRangeLabel("时间范围：-");
+          showPlotPlaceholder("没有命中数据", "尝试开启更多状态、扩大 packet 窗口，或者重新勾选节点。");
+          return;
+        }
+
+        hidePlotPlaceholder();
+
+        if (ui.viewMode === "packet") {
+          const packetId = packetsInView[0];
+          if (!packetId) {
+            purgePlot();
+            updateSubtitle("单 packet 模式下需要先选中一个 packet。");
+            showPlotPlaceholder("请选择 packet", "切换到单 packet 模式后，左侧会要求你指定一个 packet id。");
+            return;
+          }
+          updateSubtitle(`单 packet 模式 · Packet ${packetId} · 区间 ${formatCount(filtered.intervals.length)}，skipped ${formatCount(filtered.skipped.length)}。`);
+          currentUirevision =
+            `gryflux:packet:${packetId}:auto=${ui.autoTimeAxis}:zero=${ui.zeroAtWindowStart}:compact=${ui.compact}:sf=${ui.showFinished}:` +
+            `se=${ui.showFailed}:ss=${ui.showSkipped}:nodes=${selectedNodesKey}`;
+          return buildSinglePacketPlot(filtered.intervals, filtered.skipped, packetId, ui);
+        }
+
+        updateSubtitle(
+          `总览模式 · 当前窗口 ${formatCount(packetsInView.length)} 个 packet · 区间 ${formatCount(filtered.intervals.length)}，failed ${formatCount(
+            viewStats.failedCount
+          )}，skipped ${formatCount(filtered.skipped.length)}。`
+        );
+        currentUirevision =
+          `gryflux:overview:start=${state.overviewStartIndex}:per=${ui.packetsPerView}:packet=${ui.packetFilter}:auto=${ui.autoTimeAxis}:zero=${ui.zeroAtWindowStart}:` +
+          `compact=${ui.compact}:sf=${ui.showFinished}:se=${ui.showFailed}:ss=${ui.showSkipped}:nodes=${selectedNodesKey}`;
+        return buildOverviewPlot(filtered.intervals, filtered.skipped, packetsInView, ui);
+      }
+
+      function applyPacketsPerView() {
+        const perView = parsePositiveInt($("packetsPerView").value, DEFAULT_PACKETS_PER_VIEW);
+        const maxStart = Math.max(0, state.packets.length - perView);
+        state.overviewStartIndex = clamp(state.overviewStartIndex, 0, maxStart);
+        syncOverviewWindowControls();
+        render("ui");
+      }
+
+      $("file").addEventListener("change", async (event) => {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          loadTimelineJsonText(text);
+          state.currentSnapshotId = "";
+          resetUiState();
+          renderSnapshotHistory();
+          render("ui");
+          schedulePlotResize();
+          history.replaceState(null, "", "/profiler");
+        } catch (error) {
+          console.error(error);
+          alert(`加载 timeline 失败：${error.message || error}`);
+        }
+      });
+
+      $("viewMode").addEventListener("change", () => {
+        ensurePacketModeValid();
+        render("ui");
+      });
+      $("packetSelect").addEventListener("change", () => render("ui"));
+      $("packetSearch").addEventListener("input", () => {
+        if (!state.loaded) return;
+        const query = ($("packetSearch").value || "").trim();
+        if (!query) return;
+        const exact = state.packets.find((packet) => packet === query);
+        if (exact) {
+          $("packetSelect").value = exact;
+          render("ui");
+          return;
+        }
+        const prefix = state.packets.find((packet) => packet.startsWith(query));
+        if (prefix) {
+          $("packetSelect").value = prefix;
+          render("ui");
+        }
+      });
+
+      $("nodeSearch").addEventListener("input", () => rebuildNodeList());
+      $("showFinished").addEventListener("change", () => render("ui"));
+      $("showFailed").addEventListener("change", () => render("ui"));
+      $("showSkipped").addEventListener("change", () => render("ui"));
+      $("compact").addEventListener("change", () => render("ui"));
+      $("autoTimeAxis").addEventListener("change", () => render("ui"));
+      $("zeroAtWindowStart").addEventListener("change", () => render("ui"));
+      $("packetsPerView").addEventListener("input", () => applyPacketsPerView());
+      $("packetsPerView").addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          applyPacketsPerView();
+          $("packetsPerView").blur();
+        }
+      });
+      $("packetWindow").addEventListener("input", () => {
+        state.overviewStartIndex = Number($("packetWindow").value || 0);
+        syncOverviewWindowControls();
+        render("ui");
+      });
+      $("renderBtn").addEventListener("click", () => render("ui"));
+      $("resetBtn").addEventListener("click", () => {
+        resetUiState();
+        render("ui");
+      });
+      $("selectAllNodes").addEventListener("click", () => {
+        for (const input of document.querySelectorAll('input[data-node-checkbox="1"]')) input.checked = true;
+        render("ui");
+      });
+      $("clearNodes").addEventListener("click", () => {
+        for (const input of document.querySelectorAll('input[data-node-checkbox="1"]')) input.checked = false;
+        render("ui");
+      });
+      $("backToStudio").addEventListener("click", () => {
+        window.location.href = "/";
+      });
+      $("refreshHistory").addEventListener("click", async () => {
+        try {
+          await refreshSnapshotHistory();
+        } catch (error) {
+          $("historyStatus").textContent = `刷新失败：${error.message || error}`;
+        }
+      });
+      $("clearHistory").addEventListener("click", clearServerSnapshots);
+
+      $("plot").addEventListener(
+        "wheel",
+        (event) => {
+          if (!state.loaded) return;
+          if ($("viewMode").value !== "overview" || $("packetSelect").value !== "__all__") return;
+          if (event.ctrlKey || event.metaKey) return;
+
+          event.preventDefault();
+          const perView = parsePositiveInt($("packetsPerView").value, DEFAULT_PACKETS_PER_VIEW);
+          const maxStart = Math.max(0, state.packets.length - perView);
+          if (maxStart === 0) return;
+
+          let delta = event.deltaY;
+          if (event.deltaMode === 1) delta *= 16;
+          if (event.deltaMode === 2) delta *= 800;
+
+          const now = performance.now();
+          if (now - wheelAccumTimeMs > 180) wheelDeltaAccum = 0;
+          wheelAccumTimeMs = now;
+          wheelDeltaAccum += delta;
+
+          const threshold = 120;
+          let ticks = Math.trunc(wheelDeltaAccum / threshold);
+          if (ticks !== 0) {
+            wheelDeltaAccum -= ticks * threshold;
+            const baseStep = event.shiftKey ? Math.max(1, Math.floor(perView / 4)) : 1;
+            const maxJump = event.shiftKey ? 6 : 2;
+            ticks = clamp(ticks, -maxJump, maxJump);
+            state.overviewStartIndex = clamp(state.overviewStartIndex + ticks * baseStep, 0, maxStart);
+            syncOverviewWindowControls();
+          }
+
+          pendingScrollRender = true;
+          lastScrolledAtMs = performance.now();
+          requestScrollRender();
+        },
+        { passive: false }
+      );
+
+      window.addEventListener("resize", () => schedulePlotResize());
+
+      render("ui");
+      initializeSnapshotHistory();
+    </script>
+  </body>
+</html>

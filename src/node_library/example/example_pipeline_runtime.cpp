@@ -4,10 +4,7 @@
  *************************************************************************************************************************/
 
 #include "example_pipeline_runtime.h"
-#include "context/AdderContext.h"
-#include "context/MultiplierContext.h"
 #include "framework/pipeline_runtime.h"
-#include "framework/resource_pool.h"
 #include "packet/simple_data_packet.h"
 #include "source/simple_data_source.h"
 
@@ -53,66 +50,37 @@ private:
     size_t failed_ = 0;
 };
 
-std::shared_ptr<GryFlux::ResourcePool> buildExampleResourcePool()
-{
-    // 示例使用固定资源数量，便于保持压测结果可预测。
-    constexpr size_t kAdderInstances = 2;
-    constexpr size_t kMultiplierInstances = 2;
-    constexpr int kAdderDelayMs = 5;
-    constexpr int kMultiplierDelayMs = 10;
-
-    auto resourcePool = std::make_shared<GryFlux::ResourcePool>();
-
-    std::vector<std::shared_ptr<GryFlux::Context>> adderContexts;
-    adderContexts.reserve(kAdderInstances);
-    for (size_t i = 0; i < kAdderInstances; ++i)
-    {
-        adderContexts.push_back(std::make_shared<AdderContext>(static_cast<int>(i), kAdderDelayMs));
-    }
-    resourcePool->registerResourceType("adder", std::move(adderContexts));
-
-    std::vector<std::shared_ptr<GryFlux::Context>> multiplierContexts;
-    multiplierContexts.reserve(kMultiplierInstances);
-    for (size_t i = 0; i < kMultiplierInstances; ++i)
-    {
-        multiplierContexts.push_back(std::make_shared<MultiplierContext>(static_cast<int>(i), kMultiplierDelayMs));
-    }
-    resourcePool->registerResourceType("multiplier", std::move(multiplierContexts));
-
-    return resourcePool;
-}
-
 } // 匿名命名空间
 
 ExamplePipelineRunResult runExamplePipelineFromJson(const GryFlux::NodeRegistry &registry,
+                                                    const GryFlux::ContextRegistry &contextRegistry,
                                                     const std::string &graphJson,
                                                     size_t packetCount)
 {
-    GryFlux::PipelineRuntime runtime(registry);
+    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
     auto compiled = runtime.compileJson(graphJson);
-    return runExamplePipelineFromCompiled(registry, compiled, packetCount);
+    return runExamplePipelineFromCompiled(registry, contextRegistry, compiled, packetCount);
 }
 
 ExamplePipelineRunResult runExamplePipelineFromCompiled(const GryFlux::NodeRegistry &registry,
+                                                        const GryFlux::ContextRegistry &contextRegistry,
                                                         const GryFlux::CompiledGraph &compiled,
                                                         size_t packetCount)
 {
     constexpr int kProducerTimeMs = 0;
-    constexpr size_t kThreadPoolSize = 8;
-    constexpr size_t kMaxActivePackets = 4;
-
     auto consumer = std::make_shared<ApiResultConsumer>();
 
     GryFlux::PipelineComponents components;
     components.source = std::make_shared<SimpleDataSource>(static_cast<int>(packetCount), kProducerTimeMs);
-    components.resourcePool = buildExampleResourcePool();
+    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes);
     components.consumer = consumer;
     components.packetCount = packetCount;
 
-    GryFlux::PipelineRuntime runtime(registry);
+    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
     auto stats = runtime.runCompiled(compiled,
                                      std::move(components),
-                                     GryFlux::PipelineRunOptions{kThreadPoolSize, kMaxActivePackets});
+                                     GryFlux::PipelineRunOptions{compiled.runtime.threadPoolSize,
+                                                                 compiled.runtime.maxActivePackets});
 
     ExamplePipelineRunResult result;
     result.packets = packetCount;

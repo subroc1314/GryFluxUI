@@ -5,9 +5,15 @@
  * 为界面集成提供轻量控制面网络接口：
  * - GET  /api/health
  * - GET  /api/nodes
+ * - GET  /api/contexts
  * - GET  /api/graphs
  * - GET  /api/graphs/compiled
  * - GET  /api/graphs/load/<name>
+ * - GET  /api/profiler/snapshots
+ * - GET  /api/profiler/snapshots/<id>
+ * - GET  /api/profiler/settings
+ * - POST /api/profiler/enable|disable
+ * - DELETE /api/profiler/snapshots[/<id>]
  * - POST /api/graphs/validate
  * - POST /api/graphs/compile
  * - POST /api/graphs/compiled/clear
@@ -16,21 +22,25 @@
  * - POST /api/pipeline/run/<graph_id>
  *************************************************************************************************************************/
 
-#include "framework/graph_config_loader.h"
+#include "framework/context_registry.h"
 #include "framework/graph_compiler.h"
+#include "framework/graph_config_loader.h"
 #include "framework/node_descriptor_json.h"
 #include "framework/node_registry.h"
+#include "framework/profiler/profiling.h"
 #include "example_pipeline_runtime.h"
 #include "register_example_nodes.h"
+#include "context/register_example_contexts.h"
+#include "slot_pipeline_runtime.h"
 
-#ifdef GRYFLUX_WITH_OPENCV
-#include "custom_image_nodes.h"
-#include "image_example_nodes.h"
-#include "image_pipeline_runtime.h"
+#ifdef GRYFLUX_HAS_OPENCV
+#include "image/custom_image_nodes.h"
+#include "image/image_example_nodes.h"
 #endif
 
 #include <algorithm>
 #include <arpa/inet.h>
+#include <chrono>
 #include <cerrno>
 #include <cctype>
 #include <csignal>
@@ -39,9 +49,11 @@
 #include <cstring>
 #include <dirent.h>
 #include <fstream>
+#include <filesystem>
 #include <functional>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <netinet/in.h>
 #include <sstream>
 #include <stdexcept>
@@ -58,14 +70,45 @@
 namespace
 {
 
+#ifdef GRYFLUX_HAS_OPENCV
+constexpr bool kOpenCvAvailable = true;
+#else
+constexpr bool kOpenCvAvailable = false;
+#endif
+#ifndef GRYFLUX_ENABLE_UI
+#define GRYFLUX_ENABLE_UI 1
+#endif
+constexpr bool kStudioUiEnabled = GRYFLUX_ENABLE_UI != 0;
+constexpr bool kProfilingAvailable = GryFlux::Profiling::kBuildProfiling;
+
 volatile std::sig_atomic_t g_running = 1;
 const char *kSavedGraphDir = "graph_configs";
 const char *kExampleGraphDir = "src/app/example/config";
+const char *kProfilerSnapshotDir = "profiler_snapshots";
 constexpr size_t kMaxCompiledGraphs = 32;
+constexpr size_t kMaxProfilerSnapshots = 20;
+constexpr uint64_t kMaxProfilerSnapshotBytes = 100ULL * 1024ULL * 1024ULL;
+constexpr size_t kDefaultExamplePacketCount = 60;
+constexpr size_t kDefaultSlotPacketCount = 64;
 
-void handleSignal(int)
+void handleSignal(int signalNumber)
 {
+    if (!g_running)
+    {
+        _exit(128 + signalNumber);
+    }
     g_running = 0;
+}
+
+bool installSignalHandlers()
+{
+    struct sigaction action{};
+    action.sa_handler = handleSignal;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+
+    return sigaction(SIGINT, &action, nullptr) == 0 &&
+           sigaction(SIGTERM, &action, nullptr) == 0;
 }
 
 std::string jsonEscape(const std::string &value)
@@ -122,8 +165,17 @@ struct CompiledGraphCache
 struct ApiRuntimeHandlers
 {
     const GryFlux::NodeRegistry *registry = nullptr;
+    const GryFlux::ContextRegistry *contextRegistry = nullptr;
     CompiledGraphCache *compiledGraphCache = nullptr;
     std::function<std::string(const std::string &graphJson)> runPipeline;
+};
+
+struct ProfilerSnapshot
+{
+    std::string id;
+    std::string graphId;
+    uint64_t createdAtNs = 0;
+    uint64_t sizeBytes = 0;
 };
 
 std::string lower(std::string value)
@@ -297,7 +349,7 @@ void sendResponse(int clientFd,
     response << "HTTP/1.1 " << status << " " << statusText << "\r\n";
     response << "Content-Type: " << contentType << "\r\n";
     response << "Access-Control-Allow-Origin: *\r\n";
-    response << "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n";
+    response << "Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS\r\n";
     response << "Access-Control-Allow-Headers: Content-Type\r\n";
     response << "Content-Length: " << body.size() << "\r\n";
     response << "Connection: close\r\n\r\n";
@@ -401,16 +453,35 @@ std::string graphNameFromPath(const std::string &path, const std::string &prefix
     return sanitizeGraphName(path.substr(prefix.size()));
 }
 
-void appendGraphListEntries(std::ostringstream &out, bool &first, const std::string &source, const std::vector<std::string> &names)
+void appendGraphListEntry(std::ostringstream &out,
+                          bool &first,
+                          const std::string &source,
+                          const std::string &name,
+                          const std::string &requiredCapability = {},
+                          bool available = true)
+{
+    if (!first)
+    {
+        out << ", ";
+    }
+    first = false;
+    out << "{\"name\": \"" << jsonEscape(name) << "\", \"source\": \"" << jsonEscape(source) << "\"";
+    if (!requiredCapability.empty())
+    {
+        out << ", \"requires\": \"" << jsonEscape(requiredCapability) << "\"";
+        out << ", \"available\": " << (available ? "true" : "false");
+    }
+    out << "}";
+}
+
+void appendGraphListEntries(std::ostringstream &out,
+                            bool &first,
+                            const std::string &source,
+                            const std::vector<std::string> &names)
 {
     for (const auto &name : names)
     {
-        if (!first)
-        {
-            out << ", ";
-        }
-        first = false;
-        out << "{\"name\": \"" << jsonEscape(name) << "\", \"source\": \"" << jsonEscape(source) << "\"}";
+        appendGraphListEntry(out, first, source, name);
     }
 }
 
@@ -447,7 +518,8 @@ std::string listGraphsJson()
     std::ostringstream out;
     out << "{\"graphs\": [";
     bool first = true;
-    appendGraphListEntries(out, first, "example", {"example_graph", "image_graph"});
+    appendGraphListEntry(out, first, "example", "example_graph");
+    appendGraphListEntry(out, first, "example", "image_graph", "opencv", kOpenCvAvailable);
     appendGraphListEntries(out, first, "saved", listSavedGraphs());
     out << "]}";
     return out.str();
@@ -472,7 +544,7 @@ std::string loadGraphJsonByName(const std::string &rawName)
 std::string saveGraphJsonByName(const ApiRuntimeHandlers &runtime, const std::string &rawName, const std::string &body)
 {
     const auto name = sanitizeGraphName(rawName);
-    GryFlux::GraphCompiler compiler(*runtime.registry);
+    GryFlux::GraphCompiler compiler(*runtime.registry, *runtime.contextRegistry);
     compiler.compile(GryFlux::GraphConfigLoader::loadJsonString(body));
 
     ensureDirectory(kSavedGraphDir);
@@ -547,10 +619,12 @@ std::string canonicalParamValue(const GryFlux::NodeParamValue &value)
 std::string canonicalGraphConfig(const GryFlux::GraphConfig &config)
 {
     std::ostringstream out;
+    out << "runtime:" << config.runtime.threadPoolSize << "|" << config.runtime.maxActivePackets << "\n";
     out << "nodes:";
     for (const auto &node : config.nodes)
     {
-        out << node.id << "|" << node.type << "|" << configRoleToString(node.role) << "|params:";
+        out << node.id << "|" << node.type << "|" << configRoleToString(node.role)
+            << "|context:" << node.contextType << "|params:";
         std::vector<std::string> paramNames;
         paramNames.reserve(node.params.values().size());
         for (const auto &entry : node.params.values())
@@ -578,6 +652,358 @@ std::string graphIdForCanonicalConfig(const GryFlux::GraphConfig &config)
     std::ostringstream out;
     out << "g_" << std::hex << std::setw(16) << std::setfill('0') << std::hash<std::string>{}(canonicalGraphConfig(config));
     return out.str();
+}
+
+std::string sanitizeProfilerSnapshotId(std::string id)
+{
+    id = urlDecode(std::move(id));
+    if (id.size() > 5 && id.substr(id.size() - 5) == ".json")
+    {
+        id.resize(id.size() - 5);
+    }
+    if (id.empty() || id.size() > 160 || id.rfind("timeline_", 0) != 0)
+    {
+        throw std::runtime_error("Invalid profiler snapshot id");
+    }
+    for (const char ch : id)
+    {
+        if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '_' && ch != '-')
+        {
+            throw std::runtime_error("Invalid profiler snapshot id");
+        }
+    }
+    return id;
+}
+
+std::string profilerSnapshotPath(const std::string &id)
+{
+    return std::string(kProfilerSnapshotDir) + "/" + id + ".json";
+}
+
+ProfilerSnapshot profilerSnapshotFromFile(const std::string &id, const struct stat &info)
+{
+    ProfilerSnapshot snapshot;
+    snapshot.id = id;
+    snapshot.sizeBytes = static_cast<uint64_t>(info.st_size);
+
+    constexpr size_t prefixSize = sizeof("timeline_") - 1;
+    const auto graphStart = id.find("_g_", prefixSize);
+    if (graphStart != std::string::npos)
+    {
+        try
+        {
+            snapshot.createdAtNs = std::stoull(id.substr(prefixSize, graphStart - prefixSize));
+        }
+        catch (const std::exception &)
+        {
+            snapshot.createdAtNs = 0;
+        }
+        snapshot.graphId = id.substr(graphStart + 1);
+    }
+    return snapshot;
+}
+
+std::vector<ProfilerSnapshot> listProfilerSnapshots()
+{
+    std::vector<ProfilerSnapshot> snapshots;
+    DIR *dir = opendir(kProfilerSnapshotDir);
+    if (!dir)
+    {
+        return snapshots;
+    }
+
+    while (auto *entry = readdir(dir))
+    {
+        const std::string fileName = entry->d_name;
+        if (fileName.size() <= 5 || fileName.substr(fileName.size() - 5) != ".json")
+        {
+            continue;
+        }
+
+        try
+        {
+            const auto id = sanitizeProfilerSnapshotId(fileName);
+            struct stat info
+            {
+            };
+            if (lstat(profilerSnapshotPath(id).c_str(), &info) == 0 && S_ISREG(info.st_mode))
+            {
+                snapshots.push_back(profilerSnapshotFromFile(id, info));
+            }
+        }
+        catch (const std::exception &)
+        {
+        }
+    }
+    closedir(dir);
+
+    std::sort(snapshots.begin(), snapshots.end(), [](const ProfilerSnapshot &a, const ProfilerSnapshot &b) {
+        if (a.createdAtNs != b.createdAtNs)
+        {
+            return a.createdAtNs > b.createdAtNs;
+        }
+        return a.id > b.id;
+    });
+    return snapshots;
+}
+
+std::string profilerSnapshotMetadataJson(const ProfilerSnapshot &snapshot)
+{
+    std::ostringstream out;
+    out << "{";
+    out << "\"id\": \"" << jsonEscape(snapshot.id) << "\", ";
+    out << "\"graph_id\": \"" << jsonEscape(snapshot.graphId) << "\", ";
+    out << "\"created_at_ns\": " << snapshot.createdAtNs << ", ";
+    out << "\"size_bytes\": " << snapshot.sizeBytes << ", ";
+    out << "\"data_url\": \"/api/profiler/snapshots/" << jsonEscape(snapshot.id) << "\", ";
+    out << "\"viewer_url\": \"/profiler?snapshot=" << jsonEscape(snapshot.id) << "\"";
+    out << "}";
+    return out.str();
+}
+
+std::string readProfilerSnapshotJson(const std::string &rawId)
+{
+    const auto id = sanitizeProfilerSnapshotId(rawId);
+    struct stat info
+    {
+    };
+    const auto path = profilerSnapshotPath(id);
+    if (lstat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
+    {
+        throw std::runtime_error("Profiler snapshot '" + id + "' not found");
+    }
+    return readTextFile(path);
+}
+
+std::string profilerSnapshotsJson()
+{
+    const auto snapshots = listProfilerSnapshots();
+    uint64_t totalBytes = 0;
+    for (const auto &snapshot : snapshots)
+    {
+        totalBytes += snapshot.sizeBytes;
+    }
+
+    std::ostringstream out;
+    out << "{\"ok\": true, ";
+    out << "\"max_snapshots\": " << kMaxProfilerSnapshots << ", ";
+    out << "\"max_total_bytes\": " << kMaxProfilerSnapshotBytes << ", ";
+    out << "\"total_bytes\": " << totalBytes << ", ";
+    out << "\"snapshots\": [";
+    for (size_t i = 0; i < snapshots.size(); ++i)
+    {
+        if (i > 0)
+        {
+            out << ", ";
+        }
+        out << profilerSnapshotMetadataJson(snapshots[i]);
+    }
+    out << "]}";
+    return out.str();
+}
+
+void pruneProfilerSnapshots()
+{
+    auto snapshots = listProfilerSnapshots();
+    uint64_t totalBytes = 0;
+    for (const auto &snapshot : snapshots)
+    {
+        totalBytes += snapshot.sizeBytes;
+    }
+
+    while (snapshots.size() > 1 &&
+           (snapshots.size() > kMaxProfilerSnapshots || totalBytes > kMaxProfilerSnapshotBytes))
+    {
+        const auto oldest = snapshots.back();
+        if (unlink(profilerSnapshotPath(oldest.id).c_str()) != 0 && errno != ENOENT)
+        {
+            throw std::runtime_error("Failed to prune profiler snapshot '" + oldest.id + "': " + std::strerror(errno));
+        }
+        totalBytes = totalBytes > oldest.sizeBytes ? totalBytes - oldest.sizeBytes : 0;
+        snapshots.pop_back();
+    }
+}
+
+ProfilerSnapshot saveProfilerSnapshot(const std::string &graphId)
+{
+    if (GryFlux::Profiling::snapshotEvents().empty())
+    {
+        throw std::runtime_error("Profiler captured no events for this run");
+    }
+
+    ensureDirectory(kProfilerSnapshotDir);
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    const auto createdAtNs = static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
+    const auto id = sanitizeProfilerSnapshotId("timeline_" + std::to_string(createdAtNs) + "_" + graphId);
+    const auto path = profilerSnapshotPath(id);
+    const auto temporaryPath = path + ".tmp";
+
+    if (!GryFlux::Profiling::dumpTimelineJson(temporaryPath) || !fileExists(temporaryPath))
+    {
+        unlink(temporaryPath.c_str());
+        throw std::runtime_error("Failed to write profiler snapshot");
+    }
+    if (rename(temporaryPath.c_str(), path.c_str()) != 0)
+    {
+        const std::string error = std::strerror(errno);
+        unlink(temporaryPath.c_str());
+        throw std::runtime_error("Failed to finalize profiler snapshot: " + error);
+    }
+
+    pruneProfilerSnapshots();
+    struct stat info
+    {
+    };
+    if (lstat(path.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
+    {
+        throw std::runtime_error("Profiler snapshot disappeared after writing");
+    }
+    return profilerSnapshotFromFile(id, info);
+}
+
+std::string saveProfilerSnapshotToPath(const std::string &outputPath, const std::string &graphId)
+{
+    if (GryFlux::Profiling::snapshotEvents().empty())
+    {
+        throw std::runtime_error("Profiler captured no events for this run");
+    }
+
+    const std::filesystem::path path(outputPath);
+    if (path.empty() || path.filename().empty())
+    {
+        throw std::runtime_error("Profiler output must be a file path");
+    }
+    if (path.has_parent_path())
+    {
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        if (error)
+        {
+            throw std::runtime_error("Failed to create profiler output directory: " + error.message());
+        }
+    }
+
+    const auto temporaryPath = outputPath + ".tmp";
+    if (!GryFlux::Profiling::dumpTimelineJson(temporaryPath) || !fileExists(temporaryPath))
+    {
+        unlink(temporaryPath.c_str());
+        throw std::runtime_error("Failed to write profiler output '" + outputPath + "'");
+    }
+    if (rename(temporaryPath.c_str(), outputPath.c_str()) != 0)
+    {
+        const std::string error = std::strerror(errno);
+        unlink(temporaryPath.c_str());
+        throw std::runtime_error("Failed to finalize profiler output: " + error);
+    }
+
+    struct stat info
+    {
+    };
+    if (lstat(outputPath.c_str(), &info) != 0 || !S_ISREG(info.st_mode))
+    {
+        throw std::runtime_error("Profiler output disappeared after writing");
+    }
+
+    std::ostringstream out;
+    out << "{";
+    out << "\"graph_id\": \"" << jsonEscape(graphId) << "\", ";
+    out << "\"path\": \"" << jsonEscape(outputPath) << "\", ";
+    out << "\"size_bytes\": " << static_cast<uint64_t>(info.st_size);
+    out << "}";
+    return out.str();
+}
+
+std::string attachProfilerSnapshot(std::string runJson,
+                                   const std::string &graphId,
+                                   const std::string &profileOutput = {})
+{
+    const auto closingBrace = runJson.find_last_of('}');
+    if (closingBrace == std::string::npos)
+    {
+        throw std::runtime_error("Pipeline returned malformed JSON");
+    }
+
+    std::string field = ", \"profiling_enabled\": false, \"profiler_snapshot\": null";
+    if (GryFlux::Profiling::isEnabled())
+    {
+        if (!profileOutput.empty())
+        {
+            field = ", \"profiling_enabled\": true, \"profiler_snapshot\": " +
+                    saveProfilerSnapshotToPath(profileOutput, graphId);
+            runJson.insert(closingBrace, field);
+            return runJson;
+        }
+        try
+        {
+            field = ", \"profiling_enabled\": true, \"profiler_snapshot\": " +
+                    profilerSnapshotMetadataJson(saveProfilerSnapshot(graphId));
+        }
+        catch (const std::exception &e)
+        {
+            field = ", \"profiling_enabled\": true, \"profiler_snapshot\": null, \"profiler_error\": \"" +
+                    jsonEscape(e.what()) + "\"";
+        }
+    }
+    runJson.insert(closingBrace, field);
+    return runJson;
+}
+
+std::string profilerSettingsJson()
+{
+    std::ostringstream out;
+    out << "{\"ok\": true, ";
+    out << "\"available\": " << (kProfilingAvailable ? "true" : "false") << ", ";
+    out << "\"enabled\": " << (GryFlux::Profiling::isEnabled() ? "true" : "false");
+    out << "}";
+    return out.str();
+}
+
+std::string setProfilerEnabledJson(bool enabled)
+{
+    if (enabled && !kProfilingAvailable)
+    {
+        throw std::runtime_error("Profiling support was not compiled into this build");
+    }
+    GryFlux::Profiling::setEnabled(false);
+    GryFlux::Profiling::reset();
+    if (enabled)
+    {
+        GryFlux::Profiling::setEnabled(true);
+    }
+    return profilerSettingsJson();
+}
+
+std::string deleteProfilerSnapshot(const std::string &rawId)
+{
+    const auto id = sanitizeProfilerSnapshotId(rawId);
+    if (unlink(profilerSnapshotPath(id).c_str()) != 0)
+    {
+        if (errno == ENOENT)
+        {
+            throw std::runtime_error("Profiler snapshot '" + id + "' not found");
+        }
+        throw std::runtime_error("Failed to delete profiler snapshot '" + id + "': " + std::strerror(errno));
+    }
+    return "{\"ok\": true, \"deleted\": \"" + jsonEscape(id) + "\"}";
+}
+
+std::string clearProfilerSnapshots()
+{
+    const auto snapshots = listProfilerSnapshots();
+    size_t deleted = 0;
+    for (const auto &snapshot : snapshots)
+    {
+        if (unlink(profilerSnapshotPath(snapshot.id).c_str()) == 0 || errno == ENOENT)
+        {
+            deleted++;
+        }
+        else
+        {
+            throw std::runtime_error("Failed to delete profiler snapshot '" + snapshot.id + "': " + std::strerror(errno));
+        }
+    }
+    return "{\"ok\": true, \"deleted\": " + std::to_string(deleted) + "}";
 }
 
 void appendSlotCountsJson(std::ostringstream &out, const GryFlux::SlotCounts &counts);
@@ -670,9 +1096,18 @@ void sendUiIndex(int clientFd)
                  "text/html; charset=utf-8");
 }
 
+void sendProfilerUi(int clientFd)
+{
+    sendResponse(clientFd,
+                 200,
+                 "OK",
+                 readTextFile("src/app/studio/ui/profiler.html"),
+                 "text/html; charset=utf-8");
+}
+
 std::string validateGraphJson(const ApiRuntimeHandlers &runtime, const std::string &body)
 {
-    GryFlux::GraphCompiler compiler(*runtime.registry);
+    GryFlux::GraphCompiler compiler(*runtime.registry, *runtime.contextRegistry);
     auto compiled = compiler.compile(GryFlux::GraphConfigLoader::loadJsonString(body));
 
     std::ostringstream out;
@@ -690,30 +1125,57 @@ bool hasTypedSlots(const GryFlux::SlotCounts &counts)
            counts.tracks > 0 || counts.metadata > 0 || counts.scalars > 0;
 }
 
-std::string runApiCompiledPipelineJson(const GryFlux::NodeRegistry &registry, const GryFlux::CompiledGraph &compiled);
+std::string runCompiledPipelineJson(const GryFlux::NodeRegistry &registry,
+                                    const GryFlux::ContextRegistry &contextRegistry,
+                                    const GryFlux::CompiledGraph &compiled,
+                                    const std::string &graphId,
+                                    size_t packetCount = 0,
+                                    const std::string &profileOutput = {});
 
-std::string runApiPipelineJson(const GryFlux::NodeRegistry &registry, const std::string &body)
+std::string runPipelineJson(const GryFlux::NodeRegistry &registry,
+                            const GryFlux::ContextRegistry &contextRegistry,
+                            const std::string &body,
+                            size_t packetCount = 0,
+                            const std::string &profileOutput = {})
 {
-    GryFlux::GraphCompiler compiler(registry);
-    auto compiled = compiler.compile(GryFlux::GraphConfigLoader::loadJsonString(body));
-    return runApiCompiledPipelineJson(registry, compiled);
+    const auto config = GryFlux::GraphConfigLoader::loadJsonString(body);
+    GryFlux::GraphCompiler compiler(registry, contextRegistry);
+    auto compiled = compiler.compile(config);
+    return runCompiledPipelineJson(registry,
+                                   contextRegistry,
+                                   compiled,
+                                   graphIdForCanonicalConfig(config),
+                                   packetCount,
+                                   profileOutput);
 }
 
-std::string runApiCompiledPipelineJson(const GryFlux::NodeRegistry &registry, const GryFlux::CompiledGraph &compiled)
+std::string runCompiledPipelineJson(const GryFlux::NodeRegistry &registry,
+                                    const GryFlux::ContextRegistry &contextRegistry,
+                                    const GryFlux::CompiledGraph &compiled,
+                                    const std::string &graphId,
+                                    size_t packetCount,
+                                    const std::string &profileOutput)
 {
+    GryFlux::Profiling::reset();
+    std::string resultJson;
 
     if (hasTypedSlots(compiled.slotCounts))
     {
-#ifdef GRYFLUX_WITH_OPENCV
-        if (compiled.slotCounts.images > 0)
-        {
-            return imagePipelineRunResultToJson(runImagePipelineFromCompiled(registry, compiled));
-        }
-#endif
-        throw std::runtime_error("No API runtime is registered for this typed SlotPacket graph");
+        resultJson = slotPipelineRunResultToJson(
+            runSlotPipelineFromCompiled(registry,
+                                        contextRegistry,
+                                        compiled,
+                                        packetCount == 0 ? kDefaultSlotPacketCount : packetCount));
     }
-
-    return examplePipelineRunResultToJson(runExamplePipelineFromCompiled(registry, compiled));
+    else
+    {
+        resultJson = examplePipelineRunResultToJson(
+            runExamplePipelineFromCompiled(registry,
+                                           contextRegistry,
+                                           compiled,
+                                           packetCount == 0 ? kDefaultExamplePacketCount : packetCount));
+    }
+    return attachProfilerSnapshot(std::move(resultJson), graphId, profileOutput);
 }
 
 std::string compileGraphJson(ApiRuntimeHandlers &runtime, const std::string &body)
@@ -743,7 +1205,7 @@ std::string compileGraphJson(ApiRuntimeHandlers &runtime, const std::string &bod
         return out.str();
     }
 
-    GryFlux::GraphCompiler compiler(*runtime.registry);
+    GryFlux::GraphCompiler compiler(*runtime.registry, *runtime.contextRegistry);
     auto compiled = compiler.compile(config);
     cache.entries[graphId] = CachedCompiledGraph{compiled, ++cache.clock};
     evictOldCompiledGraphs(cache);
@@ -776,7 +1238,7 @@ std::string runCachedPipelineJson(const ApiRuntimeHandlers &runtime, const std::
         throw std::runtime_error("Compiled graph '" + graphId + "' not found");
     }
     touchCompiledGraph(cache, it);
-    return runApiCompiledPipelineJson(*runtime.registry, it->second.compiled);
+    return runCompiledPipelineJson(*runtime.registry, *runtime.contextRegistry, it->second.compiled, graphId);
 }
 
 std::string graphCompileErrorToJson(const GryFlux::GraphCompileException &e)
@@ -829,7 +1291,7 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
 {
     try
     {
-        if (!runtime.registry)
+        if (!runtime.registry || !runtime.contextRegistry)
         {
             throw std::runtime_error("API runtime registry is null");
         }
@@ -842,11 +1304,67 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
         }
         else if (request.method == "GET" && request.path == "/api/health")
         {
-            sendResponse(clientFd, 200, "OK", "{\"ok\": true}");
+            sendResponse(clientFd,
+                         200,
+                         "OK",
+                         std::string("{\"ok\": true, \"capabilities\": {\"opencv\": ") +
+                             (kOpenCvAvailable ? "true" : "false") + ", \"profiling\": " +
+                             (kProfilingAvailable ? "true" : "false") +
+                             "}, \"profiler\": {\"enabled\": " +
+                             (GryFlux::Profiling::isEnabled() ? "true" : "false") + "}}");
+        }
+        else if (request.method == "GET" &&
+                 (request.path == "/profiler" || request.path == "/profiler/" ||
+                  request.path == "/profiler.html" || request.path == "/ui/profiler.html"))
+        {
+            sendProfilerUi(clientFd);
+        }
+        else if (request.method == "GET" && request.path == "/api/profiler/snapshots")
+        {
+            sendResponse(clientFd, 200, "OK", profilerSnapshotsJson());
+        }
+        else if (request.method == "GET" && request.path == "/api/profiler/settings")
+        {
+            sendResponse(clientFd, 200, "OK", profilerSettingsJson());
+        }
+        else if (request.method == "POST" && request.path == "/api/profiler/enable")
+        {
+            sendResponse(clientFd, 200, "OK", setProfilerEnabledJson(true));
+        }
+        else if (request.method == "POST" && request.path == "/api/profiler/disable")
+        {
+            sendResponse(clientFd, 200, "OK", setProfilerEnabledJson(false));
+        }
+        else if (request.method == "GET" && request.path.rfind("/api/profiler/snapshots/", 0) == 0)
+        {
+            sendResponse(clientFd,
+                         200,
+                         "OK",
+                         readProfilerSnapshotJson(
+                             request.path.substr(std::string("/api/profiler/snapshots/").size())));
+        }
+        else if (request.method == "DELETE" && request.path == "/api/profiler/snapshots")
+        {
+            sendResponse(clientFd, 200, "OK", clearProfilerSnapshots());
+        }
+        else if (request.method == "DELETE" && request.path.rfind("/api/profiler/snapshots/", 0) == 0)
+        {
+            sendResponse(clientFd,
+                         200,
+                         "OK",
+                         deleteProfilerSnapshot(
+                             request.path.substr(std::string("/api/profiler/snapshots/").size())));
         }
         else if (request.method == "GET" && request.path == "/api/nodes")
         {
             sendResponse(clientFd, 200, "OK", GryFlux::nodeDescriptorsToJson(runtime.registry->listDescriptors()));
+        }
+        else if (request.method == "GET" && request.path == "/api/contexts")
+        {
+            sendResponse(clientFd,
+                         200,
+                         "OK",
+                         GryFlux::contextDescriptorsToJson(runtime.contextRegistry->listDescriptors()));
         }
         else if (request.method == "GET" && request.path == "/api/graphs")
         {
@@ -997,41 +1515,333 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
     }
 }
 
-int parsePort(int argc, char **argv)
+struct CommandLineOptions
 {
-    for (int i = 1; i + 1 < argc; ++i)
+    int port = 18080;
+    bool portSpecified = false;
+    std::string graphPath;
+    size_t packetCount = 0;
+    bool packetCountSpecified = false;
+    bool quiet = false;
+    bool profile = false;
+    std::string profileOutput;
+    bool showHelp = false;
+};
+
+uint64_t parsePositiveInteger(const std::string &value, const std::string &option, uint64_t maximum)
+{
+    if (value.empty() || value.front() == '-')
     {
-        if (std::string(argv[i]) == "--port")
+        throw std::runtime_error(option + " requires a positive integer");
+    }
+    size_t consumed = 0;
+    uint64_t parsed = 0;
+    try
+    {
+        parsed = std::stoull(value, &consumed);
+    }
+    catch (const std::exception &)
+    {
+        throw std::runtime_error(option + " requires a positive integer");
+    }
+    if (consumed != value.size() || parsed == 0 || parsed > maximum)
+    {
+        throw std::runtime_error(option + " is outside the supported range");
+    }
+    return parsed;
+}
+
+CommandLineOptions parseCommandLine(int argc, char **argv)
+{
+    CommandLineOptions options;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string argument = argv[i];
+        auto requireValue = [&](const std::string &option) {
+            if (i + 1 >= argc)
+            {
+                throw std::runtime_error(option + " requires a value");
+            }
+            return std::string(argv[++i]);
+        };
+
+        if (argument == "-h" || argument == "--help")
         {
-            return std::stoi(argv[i + 1]);
+            options.showHelp = true;
+        }
+        else if (argument == "--port")
+        {
+            options.port = static_cast<int>(parsePositiveInteger(requireValue(argument), argument, 65535));
+            options.portSpecified = true;
+        }
+        else if (argument == "--graph")
+        {
+            if (!options.graphPath.empty())
+            {
+                throw std::runtime_error("Only one graph JSON may be specified");
+            }
+            options.graphPath = requireValue(argument);
+        }
+        else if (argument == "--packets")
+        {
+            options.packetCount = static_cast<size_t>(parsePositiveInteger(
+                requireValue(argument),
+                argument,
+                static_cast<uint64_t>(std::numeric_limits<int>::max())));
+            options.packetCountSpecified = true;
+        }
+        else if (argument == "--quiet")
+        {
+            options.quiet = true;
+        }
+        else if (argument == "--profile")
+        {
+            options.profile = true;
+        }
+        else if (argument == "--profile-output")
+        {
+            options.profileOutput = requireValue(argument);
+            if (options.profileOutput.empty() || options.profileOutput == "-")
+            {
+                throw std::runtime_error("--profile-output requires a file path");
+            }
+        }
+        else if (argument != "-" && !argument.empty() && argument.front() == '-')
+        {
+            throw std::runtime_error("Unknown option '" + argument + "'");
+        }
+        else
+        {
+            if (!options.graphPath.empty())
+            {
+                throw std::runtime_error("Only one graph JSON may be specified");
+            }
+            options.graphPath = argument;
         }
     }
-    return 18080;
+
+    if (options.showHelp)
+    {
+        return options;
+    }
+    if (!kStudioUiEnabled && options.portSpecified)
+    {
+        throw std::runtime_error("--port is unavailable because this build has HTTP/UI mode disabled");
+    }
+    if (!options.graphPath.empty() && options.portSpecified)
+    {
+        throw std::runtime_error("--port cannot be used in headless graph mode");
+    }
+    if (!options.profileOutput.empty() && !options.profile)
+    {
+        throw std::runtime_error("--profile-output requires --profile");
+    }
+    if (options.profile && !kProfilingAvailable)
+    {
+        throw std::runtime_error("--profile is unavailable because profiling was compiled out");
+    }
+    if (options.graphPath.empty() &&
+        (options.packetCountSpecified || options.quiet || options.profile || !options.profileOutput.empty()))
+    {
+        throw std::runtime_error("Headless run options require a graph JSON");
+    }
+    if (!kStudioUiEnabled && options.graphPath.empty())
+    {
+        throw std::runtime_error("This headless-only build requires a graph JSON");
+    }
+    return options;
+}
+
+void printUsage(std::ostream &out, const char *program)
+{
+    out << "Usage:\n";
+    if (kStudioUiEnabled)
+    {
+        out << "  " << program << " [--port PORT]\n";
+    }
+    out << "  " << program << " GRAPH.json [--packets COUNT] [--quiet]";
+    if (kProfilingAvailable)
+    {
+        out << " [--profile [--profile-output FILE]]";
+    }
+    out << "\n";
+    out << "  " << program << " --graph GRAPH.json [--packets COUNT] [--quiet]";
+    if (kProfilingAvailable)
+    {
+        out << " [--profile [--profile-output FILE]]";
+    }
+    out << "\n\n";
+    out << "Modes:\n";
+    if (kStudioUiEnabled)
+    {
+        out << "  No graph argument       Start the GryFlux Studio UI server.\n";
+    }
+    else
+    {
+        out << "  HTTP/UI mode            Disabled in this build.\n";
+    }
+    out << "  GRAPH.json / --graph    Compile and run the graph without starting the UI server.\n\n";
+    out << "Options:\n";
+    if (kStudioUiEnabled)
+    {
+        out << "  --port PORT             UI server port (default: 18080).\n";
+    }
+    out << "  --packets COUNT         Override the runtime packet count.\n";
+    out << "  --quiet                 Disable framework logs; print only the result JSON to stdout.\n";
+    if (kProfilingAvailable)
+    {
+        out << "  --profile               Capture a profiling timeline for this headless run.\n";
+        out << "  --profile-output FILE   Write the timeline only to FILE (requires --profile).\n";
+    }
+    out << "  -h, --help              Show this help.\n";
+    out << "  Use '-' as GRAPH.json to read the graph from standard input.\n";
+}
+
+std::string readGraphInput(const std::string &path)
+{
+    if (path != "-")
+    {
+        return readTextFile(path);
+    }
+    std::ostringstream input;
+    input << std::cin.rdbuf();
+    return input.str();
+}
+
+class ScopedConsoleSilencer
+{
+public:
+    explicit ScopedConsoleSilencer(bool enabled)
+        : enabled_(enabled)
+    {
+        if (enabled_)
+        {
+            stdoutBuffer_ = std::cout.rdbuf(discardedStdout_.rdbuf());
+            stderrBuffer_ = std::cerr.rdbuf(discardedStderr_.rdbuf());
+        }
+    }
+
+    ~ScopedConsoleSilencer()
+    {
+        restore();
+    }
+
+    void restore()
+    {
+        if (!enabled_)
+        {
+            return;
+        }
+        std::cout.rdbuf(stdoutBuffer_);
+        std::cerr.rdbuf(stderrBuffer_);
+        enabled_ = false;
+    }
+
+private:
+    bool enabled_ = false;
+    std::ostringstream discardedStdout_;
+    std::ostringstream discardedStderr_;
+    std::streambuf *stdoutBuffer_ = nullptr;
+    std::streambuf *stderrBuffer_ = nullptr;
+};
+
+int runHeadless(const CommandLineOptions &options,
+                const GryFlux::NodeRegistry &registry,
+                const GryFlux::ContextRegistry &contextRegistry)
+{
+    ScopedConsoleSilencer consoleSilencer(options.quiet);
+    try
+    {
+        GryFlux::Profiling::setEnabled(options.profile);
+        const auto graphJson = readGraphInput(options.graphPath);
+        const auto result = runPipelineJson(registry,
+                                            contextRegistry,
+                                            graphJson,
+                                            options.packetCount,
+                                            options.profileOutput);
+        consoleSilencer.restore();
+        std::cout << result << std::endl;
+        return 0;
+    }
+    catch (const GryFlux::GraphCompileException &e)
+    {
+        consoleSilencer.restore();
+        std::cerr << graphCompileErrorToJson(e) << std::endl;
+    }
+    catch (const GryFlux::GraphConfigException &e)
+    {
+        consoleSilencer.restore();
+        std::cerr << graphConfigErrorToJson(e) << std::endl;
+    }
+    catch (const std::exception &e)
+    {
+        consoleSilencer.restore();
+        std::cerr << "{\"ok\": false, \"code\": \"runtime.error\", \"error\": \""
+                  << jsonEscape(e.what()) << "\"}" << std::endl;
+    }
+    return 3;
 }
 
 } // 匿名命名空间
 
 int main(int argc, char **argv)
 {
-    std::signal(SIGINT, handleSignal);
-    std::signal(SIGTERM, handleSignal);
+    CommandLineOptions options;
+    try
+    {
+        options = parseCommandLine(argc, argv);
+    }
+    catch (const std::exception &e)
+    {
+        std::cerr << "Argument error: " << e.what() << "\n\n";
+        printUsage(std::cerr, argv[0]);
+        return 2;
+    }
+    if (options.showHelp)
+    {
+        printUsage(std::cout, argv[0]);
+        return 0;
+    }
+
+    if (!installSignalHandlers())
+    {
+        std::cerr << "Failed to install signal handlers: " << std::strerror(errno) << std::endl;
+        return 1;
+    }
+    GryFlux::Profiling::setEnabled(false);
+    GryFlux::Profiling::reset();
 
     GryFlux::NodeRegistry registry;
+    GryFlux::ContextRegistry contextRegistry;
     registerExampleNodes(registry);
-#ifdef GRYFLUX_WITH_OPENCV
+    registerExampleContexts(contextRegistry);
+#ifdef GRYFLUX_HAS_OPENCV
     registerImageExampleNodes(registry);
     registerCustomImageNodes(registry);
 #endif
 
+    if (!options.graphPath.empty())
+    {
+        return runHeadless(options, registry, contextRegistry);
+    }
+
+    if (!kStudioUiEnabled)
+    {
+        std::cerr << "This build has HTTP/UI mode disabled; provide a graph JSON to run headlessly.\n";
+        return 2;
+    }
+
     ApiRuntimeHandlers runtime;
     CompiledGraphCache compiledGraphCache;
     runtime.registry = &registry;
+    runtime.contextRegistry = &contextRegistry;
     runtime.compiledGraphCache = &compiledGraphCache;
-    runtime.runPipeline = [&registry](const std::string &graphJson) {
-        return runApiPipelineJson(registry, graphJson);
+    runtime.runPipeline = [&registry, &contextRegistry](const std::string &graphJson) {
+        return runPipelineJson(registry, contextRegistry, graphJson);
     };
 
-    const int port = parsePort(argc, argv);
+    const int port = options.port;
     const int serverFd = socket(AF_INET, SOCK_STREAM, 0);
     if (serverFd < 0)
     {
@@ -1105,5 +1915,6 @@ int main(int argc, char **argv)
     }
 
     close(serverFd);
+    std::cout << "GryFluxUI stopped." << std::endl;
     return 0;
 }

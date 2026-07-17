@@ -13,10 +13,8 @@ namespace GryFlux
 {
     namespace Profiling
     {
-        // Build-time switch:
-        // - Enable profiling: compile with -DGRYFLUX_BUILD_PROFILING=1 and rebuild.
-        // - Disable profiling: compile with -DGRYFLUX_BUILD_PROFILING=0 and rebuild.
-        // Trade-off: cannot toggle via CLI at runtime.
+        // Build-time capability switch. When compiled in, collection still starts disabled
+        // and can be toggled at runtime through Profiling::setEnabled().
         inline constexpr bool kBuildProfiling = (GRYFLUX_BUILD_PROFILING != 0);
     } // namespace Profiling
 } // namespace GryFlux

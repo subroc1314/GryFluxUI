@@ -1,6 +1,4 @@
-if(BUILD_STUDIO)
-    add_subdirectory(studio)
-endif()
+add_subdirectory(studio)
 
 if(BUILD_EXAMPLE)
     install(DIRECTORY example/config/

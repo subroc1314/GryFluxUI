@@ -1,4 +1,8 @@
 {
+  "runtime": {
+    "thread_pool_size": 0,
+    "max_active_packets": 0
+  },
   "nodes": [
     {
       "id": "input",

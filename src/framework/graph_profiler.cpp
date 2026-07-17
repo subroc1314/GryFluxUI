@@ -11,6 +11,52 @@
 
 namespace GryFlux
 {
+    namespace
+    {
+        std::string escapeJson(const std::string &value)
+        {
+            std::ostringstream out;
+            for (const unsigned char ch : value)
+            {
+                switch (ch)
+                {
+                case '"':
+                    out << "\\\"";
+                    break;
+                case '\\':
+                    out << "\\\\";
+                    break;
+                case '\b':
+                    out << "\\b";
+                    break;
+                case '\f':
+                    out << "\\f";
+                    break;
+                case '\n':
+                    out << "\\n";
+                    break;
+                case '\r':
+                    out << "\\r";
+                    break;
+                case '\t':
+                    out << "\\t";
+                    break;
+                default:
+                    if (ch < 0x20)
+                    {
+                        out << "\\u" << std::hex << std::setw(4) << std::setfill('0') << static_cast<int>(ch)
+                            << std::dec << std::setfill(' ');
+                    }
+                    else
+                    {
+                        out << static_cast<char>(ch);
+                    }
+                }
+            }
+            return out.str();
+        }
+    } // namespace
+
     GraphProfiler &GraphProfiler::instance()
     {
         static GraphProfiler profiler;
@@ -149,7 +195,7 @@ namespace GryFlux
         return events_;
     }
 
-    void GraphProfiler::dumpTimelineJson(const std::string &filePath) const
+    bool GraphProfiler::dumpTimelineJson(const std::string &filePath) const
     {
         std::vector<Event> eventsCopy = snapshotEvents();
 
@@ -157,7 +203,7 @@ namespace GryFlux
         if (!ofs)
         {
             LOG.error("Failed to write profiling timeline to %s", filePath.c_str());
-            return;
+            return false;
         }
 
         ofs << "{\n  \"events\": [\n";
@@ -183,9 +229,9 @@ namespace GryFlux
             })()
                 << "\", ";
             ofs << "\"timestamp_ns\": " << evt.timestampNs << ", ";
-            ofs << "\"node\": \"" << evt.nodeId << "\", ";
+            ofs << "\"node\": \"" << escapeJson(evt.nodeId) << "\", ";
             ofs << "\"packet_id\": " << evt.packetId << ", ";
-            ofs << "\"thread\": \"" << evt.threadId << "\", ";
+            ofs << "\"thread\": \"" << escapeJson(evt.threadId) << "\", ";
             ofs << "\"duration_ns\": " << evt.durationNs;
             ofs << "}";
             if (i + 1 < eventsCopy.size())
@@ -195,6 +241,13 @@ namespace GryFlux
             ofs << "\n";
         }
         ofs << "  ]\n}\n";
+        ofs.flush();
+        if (!ofs)
+        {
+            LOG.error("Failed to finish profiling timeline at %s", filePath.c_str());
+            return false;
+        }
+        return true;
     }
 
     uint64_t GraphProfiler::nowSystemNs() const

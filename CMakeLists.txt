@@ -1,8 +1,6 @@
 cmake_minimum_required(VERSION 3.16.0)
 project(GryFlux VERSION 1.0.0 LANGUAGES CXX C)
 
-message(STATUS "Graph profiling build switch: compile with -DGRYFLUX_BUILD_PROFILING=1 (or 0) and rebuild")
-
 # Set common compile warning suppressions and linking options
 function(set_common_compile_flags)
     set(common_flags "-Wl,--allow-shlib-undefined -Wno-class-memaccess -Wno-deprecated-declarations -Wno-sign-compare")
@@ -39,8 +37,8 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 
 # Build options
 option(BUILD_EXAMPLE "Install example graph JSON files" ON)
-option(BUILD_STUDIO "Build the GryFlux Studio API/UI application" ON)
-option(GRYFLUX_WITH_OPENCV "Enable OpenCV-backed image slots and examples" OFF)
+option(BUILD_STUDIO "Enable the HTTP/UI mode in the GryFlux executable" ON)
+option(GRYFLUX_ENABLE_PROFILING "Compile graph profiling support" ON)
 
 # Apply common compile flags
 set_common_compile_flags()
@@ -62,12 +60,21 @@ add_library(project_includes INTERFACE)
 target_include_directories(project_includes INTERFACE
     ${COMMON_HEADER_DIRS}
 )
+if(GRYFLUX_ENABLE_PROFILING)
+    target_compile_definitions(project_includes INTERFACE GRYFLUX_BUILD_PROFILING=1)
+    message(STATUS "Graph profiling support compiled in (runtime default: disabled)")
+else()
+    target_compile_definitions(project_includes INTERFACE GRYFLUX_BUILD_PROFILING=0)
+    message(STATUS "Graph profiling support compiled out")
+endif()
 
-if(GRYFLUX_WITH_OPENCV)
-    find_package(OpenCV REQUIRED)
-    target_compile_definitions(project_includes INTERFACE GRYFLUX_WITH_OPENCV)
+find_package(OpenCV QUIET COMPONENTS core imgproc)
+if(OpenCV_FOUND)
+    target_compile_definitions(project_includes INTERFACE GRYFLUX_HAS_OPENCV=1)
     target_include_directories(project_includes INTERFACE ${OpenCV_INCLUDE_DIRS})
     message(STATUS "OpenCV image slot support enabled: ${OpenCV_VERSION}")
+else()
+    message(STATUS "OpenCV not found: building GryFlux Studio without image nodes")
 endif()
 
 # Dynamic libraries setup
@@ -76,7 +83,7 @@ set(dynamic_libs
   project_includes
 )
 
-if(GRYFLUX_WITH_OPENCV)
+if(OpenCV_FOUND)
     list(APPEND dynamic_libs ${OpenCV_LIBS})
 endif()
 
@@ -92,9 +99,7 @@ aux_source_directory(${PROJECT_SOURCE_DIR}/src/framework SRC_DIR)
 aux_source_directory(${PROJECT_SOURCE_DIR}/src/utils SRC_DIR)
 
 # Add subdirectories
-if(BUILD_STUDIO)
-    add_subdirectory(src/node_library)
-endif()
+add_subdirectory(src/node_library)
 add_subdirectory(src/app)
 
 if(BUILD_TEST)

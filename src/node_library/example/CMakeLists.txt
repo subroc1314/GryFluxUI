@@ -7,8 +7,10 @@ file(GLOB_RECURSE GRYFLUX_EXAMPLE_NODE_SOURCES CONFIGURE_DEPENDS
 list(FILTER GRYFLUX_EXAMPLE_NODE_SOURCES EXCLUDE REGEX "/nodes/dag_nodes\\.cpp$")
 
 add_library(gryflux_node_library_example STATIC
+    context/register_example_contexts.cpp
     example_pipeline_runtime.cpp
     register_example_nodes.cpp
+    slot_pipeline_runtime.cpp
     ${GRYFLUX_EXAMPLE_NODE_SOURCES}
 )
 
@@ -20,10 +22,9 @@ target_link_libraries(gryflux_node_library_example PUBLIC
     ${dynamic_libs}
 )
 
-if(GRYFLUX_WITH_OPENCV)
+if(OpenCV_FOUND)
     target_sources(gryflux_node_library_example PRIVATE
-        image_example_nodes.cpp
-        custom_image_nodes.cpp
-        image_pipeline_runtime.cpp
+        image/image_example_nodes.cpp
+        image/custom_image_nodes.cpp
     )
 endif()

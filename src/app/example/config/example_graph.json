@@ -1,4 +1,8 @@
 {
+  "runtime": {
+    "thread_pool_size": 0,
+    "max_active_packets": 0
+  },
   "nodes": [
     {
       "id": "input",
@@ -11,7 +15,8 @@
     {
       "id": "b_mul",
       "type": "example.BMulConst",
-      "role": "task"
+      "role": "task",
+      "context": "example.multiplier.low_latency"
     },
     {
       "id": "c_sub",
@@ -24,7 +29,8 @@
     {
       "id": "d_mul",
       "type": "example.DMulConst",
-      "role": "task"
+      "role": "task",
+      "context": "example.multiplier.balanced"
     },
     {
       "id": "e_div",
@@ -37,22 +43,26 @@
     {
       "id": "f_mul",
       "type": "example.FMulConst",
-      "role": "task"
+      "role": "task",
+      "context": "example.multiplier.low_latency"
     },
     {
       "id": "g_add",
       "type": "example.GAdd",
-      "role": "task"
+      "role": "task",
+      "context": "example.adder.balanced"
     },
     {
       "id": "h_add",
       "type": "example.HAdd",
-      "role": "task"
+      "role": "task",
+      "context": "example.adder.low_latency"
     },
     {
       "id": "i_add",
       "type": "example.IAdd",
-      "role": "task"
+      "role": "task",
+      "context": "example.adder.balanced"
     },
     {
       "id": "output",

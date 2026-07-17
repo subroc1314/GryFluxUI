@@ -178,7 +178,7 @@ std::string nodeDescriptorToJson(const NodeDescriptor &descriptor)
     out << "\"type\": \"" << escapeJson(descriptor.type) << "\", ";
     out << "\"display_name\": \"" << escapeJson(descriptor.displayName) << "\", ";
     out << "\"category\": \"" << escapeJson(descriptor.category) << "\", ";
-    out << "\"resource\": \"" << escapeJson(descriptor.resourceTypeName) << "\", ";
+    out << "\"context_contract\": \"" << escapeJson(descriptor.contextContract) << "\", ";
     out << "\"stateful\": " << (descriptor.stateful ? "true" : "false") << ", ";
     out << "\"inputs\": ";
     writePorts(out, descriptor.inputs);

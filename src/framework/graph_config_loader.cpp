@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <utility>
@@ -347,6 +348,48 @@ std::string asString(const JsonValue &value, const std::string &fieldName)
     return value.stringValue;
 }
 
+size_t asNonNegativeSize(const JsonValue &value, const std::string &fieldName)
+{
+    if (value.type != JsonValue::Type::Number || !std::isfinite(value.numberValue) ||
+        value.numberValue < 0.0 || std::floor(value.numberValue) != value.numberValue ||
+        value.numberValue > static_cast<double>(std::numeric_limits<size_t>::max()))
+    {
+        throw GraphConfigException("schema.field_value",
+                                   "Field '" + fieldName + "' must be a non-negative integer",
+                                   fieldName);
+    }
+    return static_cast<size_t>(value.numberValue);
+}
+
+GraphRuntimeConfig parseRuntimeConfig(const JsonValue &value)
+{
+    if (value.type != JsonValue::Type::Object)
+    {
+        throw GraphConfigException("schema.field_type", "Graph runtime must be a JSON object", "runtime");
+    }
+
+    for (const auto &entry : value.objectValue)
+    {
+        if (entry.first != "thread_pool_size" && entry.first != "max_active_packets")
+        {
+            throw GraphConfigException("schema.unknown_field",
+                                       "Unknown graph runtime field '" + entry.first + "'",
+                                       entry.first);
+        }
+    }
+
+    GraphRuntimeConfig runtime;
+    if (const JsonValue *threadPoolSize = optionalField(value, "thread_pool_size"))
+    {
+        runtime.threadPoolSize = asNonNegativeSize(*threadPoolSize, "thread_pool_size");
+    }
+    if (const JsonValue *maxActivePackets = optionalField(value, "max_active_packets"))
+    {
+        runtime.maxActivePackets = asNonNegativeSize(*maxActivePackets, "max_active_packets");
+    }
+    return runtime;
+}
+
 ConfigNodeRole parseRole(const std::string &role)
 {
     if (role == "input")
@@ -447,6 +490,11 @@ ConfigNode parseNode(const JsonValue &value)
     node.type = asString(requireField(value, "type"), "type");
     node.role = parseRole(asString(requireField(value, "role"), "role"));
 
+    if (const JsonValue *context = optionalField(value, "context"))
+    {
+        node.contextType = asString(*context, "context");
+    }
+
     if (const JsonValue *params = optionalField(value, "params"))
     {
         node.params = parseParams(*params);
@@ -509,6 +557,10 @@ GraphConfig GraphConfigLoader::loadJsonString(const std::string &content)
     }
 
     GraphConfig config;
+    if (const JsonValue *runtime = optionalField(root, "runtime"))
+    {
+        config.runtime = parseRuntimeConfig(*runtime);
+    }
     const JsonValue &nodes = requireField(root, "nodes");
     const JsonValue &edges = requireField(root, "edges");
     if (nodes.type != JsonValue::Type::Array)

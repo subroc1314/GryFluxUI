@@ -9,6 +9,7 @@
 
 #include "framework/data_consumer.h"
 #include "framework/data_source.h"
+#include "framework/context_registry.h"
 #include "framework/graph_compiler.h"
 #include "framework/node_registry.h"
 #include "framework/resource_pool.h"
@@ -45,7 +46,7 @@ struct PipelineComponents
 class PipelineRuntime
 {
 public:
-    explicit PipelineRuntime(const NodeRegistry &registry);
+    PipelineRuntime(const NodeRegistry &registry, const ContextRegistry &contextRegistry);
 
     CompiledGraph compileJson(const std::string &graphJson) const;
 
@@ -60,6 +61,7 @@ public:
 
 private:
     const NodeRegistry &registry_;
+    const ContextRegistry &contextRegistry_;
 };
 
 } // 命名空间 GryFlux
