@@ -14,7 +14,6 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/lib")
 # 构建选项
 option(BUILD_EXAMPLE "Install example graph JSON files" ON)
 option(BUILD_STUDIO "Enable the HTTP/UI mode in the GryFlux executable" ON)
-option(BUILD_TEST "Build tests" OFF)
 option(GRYFLUX_ENABLE_PROFILING "Compile graph profiling support" ON)
 
 # 默认安装到源码目录，显式传入前缀时保持调用方设置。
@@ -61,9 +60,5 @@ aux_source_directory(${PROJECT_SOURCE_DIR}/src/utils SRC_DIR)
 
 add_subdirectory(src/node_library)
 add_subdirectory(src/app)
-
-if(BUILD_TEST)
-    add_subdirectory(src/tests)
-endif()
 
 message(STATUS "Build configuration complete")

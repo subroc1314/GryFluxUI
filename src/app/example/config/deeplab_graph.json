@@ -46,7 +46,7 @@
     },
     {
       "id": "inference",
-      "type": "inference.RKNN",
+      "type": "inference.Model",
       "role": "task",
       "context": "inference.rknn"
     },

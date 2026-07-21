@@ -8,6 +8,7 @@
  *************************************************************************************************************************/
 
 #include "framework/data_packet.h"
+#include <any>
 #include <cstdint>
 #include <stdexcept>
 #include <string>
@@ -92,9 +93,8 @@ private:
     uint64_t idx_ = 0;
     SlotCounts counts_;
 
-#ifdef GRYFLUX_HAS_OPENCV
-    std::vector<cv::Mat> images_;
-#endif
+    // 图像值使用类型擦除，使 SlotPacket 的布局不受可选 OpenCV 编译宏影响。
+    std::vector<std::any> images_;
     std::vector<std::vector<float>> tensors_;
     std::vector<std::vector<float>> detections_;
     std::vector<std::vector<float>> tracks_;

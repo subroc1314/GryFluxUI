@@ -34,10 +34,9 @@ namespace GryFlux
 {
 
     /**
-     * @brief 资源池 - 管理有限的硬件资源
+     * @brief 资源池 - 管理数量有限的执行资源
      *
-     * 用于管理NPU、DPU、Tracker等硬件资源，控制并发度。
-     * TODO: Tracker节点作为一个全局唯一上下文的特殊情况，目前需要抽象为单独的资源类型。
+     * 用于管理节点库提供的 Context 实例并控制并发度。
      */
     class ResourcePool
         : private NonCopyableNonMovable
@@ -52,7 +51,7 @@ namespace GryFlux
         /**
          * @brief 注册资源类型
          *
-         * @param typeName 资源类型名称（如 "npu", "tracker" 等）
+         * @param typeName 资源类型名称
          * @param instances 资源实例列表
          * @param acquireTimeout 资源获取超时时间（0ms 表示无限等待）
          */

@@ -29,24 +29,12 @@
 #include "framework/graph_compiler.h"
 #include "framework/graph_config_loader.h"
 #include "framework/node_descriptor_json.h"
+#include "framework/node_library_registry.h"
 #include "framework/node_registry.h"
 #include "framework/profiler/profiling.h"
-#include "example_pipeline_runtime.h"
-#include "register_example_nodes.h"
-#include "context/register_example_contexts.h"
-#include "slot_pipeline_runtime.h"
+#include "node_library_bundle.h"
 
-#ifdef GRYFLUX_HAS_OPENCV
-#include "image/custom_image_nodes.h"
-#include "image/image_example_nodes.h"
-#include "register_capability_nodes.h"
-#include "runtime/vision_pipeline_runtime.h"
-#endif
-#if GRYFLUX_HAS_RKNN
-#include "inference/rknn/register_rknn_context.h"
-#include "inference/rknn/register_rknn_node.h"
-#endif
-#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+#if GRYFLUX_HAS_VIDEO_PREVIEW
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/videoio.hpp>
 #endif
@@ -83,16 +71,6 @@
 namespace
 {
 
-#ifdef GRYFLUX_HAS_OPENCV
-constexpr bool kOpenCvAvailable = true;
-#else
-constexpr bool kOpenCvAvailable = false;
-#endif
-#if GRYFLUX_HAS_RKNN
-constexpr bool kRknnAvailable = true;
-#else
-constexpr bool kRknnAvailable = false;
-#endif
 #ifndef GRYFLUX_ENABLE_UI
 #define GRYFLUX_ENABLE_UI 1
 #endif
@@ -101,13 +79,13 @@ constexpr bool kProfilingAvailable = GryFlux::Profiling::kBuildProfiling;
 
 volatile std::sig_atomic_t g_running = 1;
 const char *kSavedGraphDir = "graph_configs";
-const char *kExampleGraphDir = "src/app/example/config";
 const char *kProfilerSnapshotDir = "profiler_snapshots";
 constexpr size_t kMaxCompiledGraphs = 32;
 constexpr size_t kMaxProfilerSnapshots = 20;
 constexpr uint64_t kMaxProfilerSnapshotBytes = 100ULL * 1024ULL * 1024ULL;
-constexpr size_t kDefaultExamplePacketCount = 60;
-constexpr size_t kDefaultSlotPacketCount = 64;
+constexpr size_t kMaxHttpHeaderBytes = 64 * 1024;
+constexpr size_t kMaxHttpBodyBytes = 4 * 1024 * 1024;
+constexpr long kClientReceiveTimeoutSeconds = 5;
 
 void handleSignal(int signalNumber)
 {
@@ -184,6 +162,7 @@ struct ApiRuntimeHandlers
 {
     const GryFlux::NodeRegistry *registry = nullptr;
     const GryFlux::ContextRegistry *contextRegistry = nullptr;
+    const GryFlux::NodeLibraryRegistry *nodeLibraries = nullptr;
     CompiledGraphCache *compiledGraphCache = nullptr;
     std::function<std::string(const std::string &graphJson)> runPipeline;
 };
@@ -329,11 +308,23 @@ std::string readRequest(int clientFd)
     while (buffer.find("\r\n\r\n") == std::string::npos)
     {
         const ssize_t n = recv(clientFd, chunk, sizeof(chunk), 0);
+        if (n < 0 && errno == EINTR)
+        {
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+        {
+            throw std::runtime_error("HTTP request timed out");
+        }
         if (n <= 0)
         {
             break;
         }
         buffer.append(chunk, static_cast<size_t>(n));
+        if (buffer.size() > kMaxHttpHeaderBytes && buffer.find("\r\n\r\n") == std::string::npos)
+        {
+            throw std::runtime_error("HTTP request headers are too large");
+        }
     }
 
     const auto headerEnd = buffer.find("\r\n\r\n");
@@ -341,12 +332,28 @@ std::string readRequest(int clientFd)
     {
         return buffer;
     }
+    if (headerEnd > kMaxHttpHeaderBytes)
+    {
+        throw std::runtime_error("HTTP request headers are too large");
+    }
 
     const size_t bodyStart = headerEnd + 4;
     const size_t expectedBodySize = contentLength(buffer);
+    if (expectedBodySize > kMaxHttpBodyBytes)
+    {
+        throw std::runtime_error("HTTP request body is too large");
+    }
     while (buffer.size() < bodyStart + expectedBodySize)
     {
         const ssize_t n = recv(clientFd, chunk, sizeof(chunk), 0);
+        if (n < 0 && errno == EINTR)
+        {
+            continue;
+        }
+        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+        {
+            throw std::runtime_error("HTTP request timed out");
+        }
         if (n <= 0)
         {
             break;
@@ -355,6 +362,24 @@ std::string readRequest(int clientFd)
     }
 
     return buffer;
+}
+
+void sendAll(int clientFd, const char *data, size_t size)
+{
+    size_t sent = 0;
+    while (sent < size)
+    {
+        const ssize_t result = send(clientFd, data + sent, size - sent, MSG_NOSIGNAL);
+        if (result < 0 && errno == EINTR)
+        {
+            continue;
+        }
+        if (result <= 0)
+        {
+            return;
+        }
+        sent += static_cast<size_t>(result);
+    }
 }
 
 void sendResponse(int clientFd,
@@ -374,7 +399,7 @@ void sendResponse(int clientFd,
     response << body;
 
     const std::string payload = response.str();
-    send(clientFd, payload.data(), payload.size(), 0);
+    sendAll(clientFd, payload.data(), payload.size());
 }
 
 std::string readTextFile(const std::string &path)
@@ -387,6 +412,54 @@ std::string readTextFile(const std::string &path)
     std::ostringstream buffer;
     buffer << input.rdbuf();
     return buffer.str();
+}
+
+std::filesystem::path executableDirectory()
+{
+    std::vector<char> path(4096);
+    while (true)
+    {
+        const ssize_t length = readlink("/proc/self/exe", path.data(), path.size() - 1);
+        if (length < 0)
+        {
+            throw std::runtime_error("Failed to resolve executable path: " + std::string(std::strerror(errno)));
+        }
+        if (static_cast<size_t>(length) < path.size() - 1)
+        {
+            path[static_cast<size_t>(length)] = '\0';
+            return std::filesystem::path(path.data()).parent_path();
+        }
+        path.resize(path.size() * 2);
+    }
+}
+
+std::filesystem::path runtimeResourceDirectory(const std::filesystem::path &installedRelative,
+                                               const std::filesystem::path &sourceDirectory)
+{
+    const auto installed = std::filesystem::weakly_canonical(executableDirectory() / installedRelative);
+    if (std::filesystem::is_directory(installed))
+    {
+        return installed;
+    }
+    if (std::filesystem::is_directory(sourceDirectory))
+    {
+        return sourceDirectory;
+    }
+    throw std::runtime_error("Runtime resource directory not found: " + installed.string());
+}
+
+const std::filesystem::path &uiDirectory()
+{
+    static const auto directory = runtimeResourceDirectory(
+        "../share/gryflux/studio/ui", GRYFLUX_SOURCE_UI_DIR);
+    return directory;
+}
+
+const std::filesystem::path &exampleGraphDirectory()
+{
+    static const auto directory = runtimeResourceDirectory(
+        "../share/gryflux/example", GRYFLUX_SOURCE_EXAMPLE_DIR);
+    return directory;
 }
 
 std::string readBinaryFile(const std::filesystem::path &path)
@@ -466,7 +539,7 @@ void sendPreviewFile(int clientFd, const std::string &rawPath)
     sendResponse(clientFd, 200, "OK", readBinaryFile(path), previewContentType(path));
 }
 
-#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+#if GRYFLUX_HAS_VIDEO_PREVIEW
 void sendPreviewFrame(int clientFd, const std::string &rawPath)
 {
     const auto path = previewPathFromUrl(rawPath);
@@ -508,82 +581,37 @@ std::string previewFrameUrl(const std::filesystem::path &path)
     return "/api/preview/frame/" + percentEncode(path.generic_string());
 }
 
-std::filesystem::path firstImageInDirectory(const std::filesystem::path &directory)
-{
-    if (!std::filesystem::is_directory(directory))
-    {
-        return {};
-    }
-    std::vector<std::filesystem::path> images;
-    for (const auto &entry : std::filesystem::directory_iterator(directory))
-    {
-        if (entry.is_regular_file() && isPreviewImage(entry.path()))
-        {
-            images.push_back(entry.path());
-        }
-    }
-    std::sort(images.begin(), images.end());
-    return images.empty() ? std::filesystem::path{} : images.front();
-}
-
-std::string previewInfoJson(const std::string &body)
+std::string previewInfoJson(const GryFlux::NodeLibraryRegistry &nodeLibraries,
+                            const std::string &body)
 {
     const auto config = GryFlux::GraphConfigLoader::loadJsonString(body);
-    const GryFlux::ConfigNode *input = nullptr;
-    const GryFlux::ConfigNode *output = nullptr;
-    for (const auto &node : config.nodes)
+    GryFlux::NodeLibraryPreview preview;
+    if (!nodeLibraries.resolvePreview(config, preview))
     {
-        if (node.role == GryFlux::ConfigNodeRole::Input) input = &node;
-        if (node.role == GryFlux::ConfigNodeRole::Output) output = &node;
+        return "{\"ok\": true, \"supported\": false, \"input\": null, \"output\": null}";
     }
 
-    std::ostringstream result;
-    result << "{\"ok\": true, \"supported\": false, \"input\": null, \"output\": null}";
-    if (!input || !output ||
-        (input->type != "source.ImageDirectory.Input" && input->type != "source.VideoFile.Input"))
-    {
-        return result.str();
-    }
-
-    const bool videoPreview = input->type == "source.VideoFile.Input";
-    const auto inputPath = videoPreview
-                               ? std::filesystem::path(input->params.getOr<std::string>(
-                                     "path", "data/deepsort_dataset/crossroad.mp4"))
-                               : firstImageInDirectory(input->params.getOr<std::string>(
-                                     "directory", "data/dataset"));
+    const auto inputPath = std::filesystem::path(preview.input.path);
     if (inputPath.empty() || !std::filesystem::is_regular_file(inputPath))
     {
         return "{\"ok\": true, \"supported\": true, \"input\": null, \"output\": null}";
     }
 
-    const auto stem = inputPath.stem().string();
-    std::filesystem::path outputPath;
-    if (output->type == "output.DetectionDirectory.Output")
-    {
-        const auto outputDirectory = output->params.getOr<std::string>("directory", "output");
-        outputPath = std::filesystem::path(outputDirectory) / "images" / (stem + ".jpg");
-    }
-    else if (output->type == "output.SegmentationDirectory.Output")
-    {
-        const auto outputDirectory = output->params.getOr<std::string>("directory", "output");
-        outputPath = std::filesystem::path(outputDirectory) / "overlay" / (stem + ".jpg");
-    }
-    else if (output->type == "output.DeepSORTVideo.Output")
-    {
-        outputPath = output->params.getOr<std::string>("path", "output/yolox_deepsort.mp4");
-    }
+    const bool inputIsVideo = preview.input.kind == GryFlux::NodeLibraryPreviewKind::Video;
+    const auto outputPath = std::filesystem::path(preview.output.path);
+    const bool outputIsVideo = preview.output.kind == GryFlux::NodeLibraryPreviewKind::Video;
 
-    result.str("");
-    result.clear();
+    std::ostringstream result;
     result << "{\"ok\": true, \"supported\": true, \"input\": {\"name\": \""
            << jsonEscape(inputPath.filename().string()) << "\", \"url\": \""
            << jsonEscape(previewUrl(inputPath)) << "\", \"kind\": \""
-           << (videoPreview ? "video" : "image");
-    if (videoPreview)
+           << (inputIsVideo ? "video" : "image");
+    if (inputIsVideo)
     {
         result << "\", \"poster_url\": \"" << jsonEscape(previewFrameUrl(inputPath));
     }
-    result << "\"}, \"output\": ";
+    result << "\", \"node_id\": \"" << jsonEscape(preview.input.nodeId)
+           << "\"}, \"output\": ";
     if (outputPath.empty())
     {
         result << "null";
@@ -592,12 +620,13 @@ std::string previewInfoJson(const std::string &body)
     {
         result << "{\"name\": \"" << jsonEscape(outputPath.filename().string())
                << "\", \"url\": \"" << jsonEscape(previewUrl(outputPath))
-               << "\", \"kind\": \"" << (isPreviewVideo(outputPath) ? "video" : "image");
-        if (isPreviewVideo(outputPath))
+               << "\", \"kind\": \"" << (outputIsVideo ? "video" : "image");
+        if (outputIsVideo)
         {
             result << "\", \"poster_url\": \"" << jsonEscape(previewFrameUrl(outputPath));
         }
-        result << "\", \"available\": "
+        result << "\", \"node_id\": \"" << jsonEscape(preview.output.nodeId)
+               << "\", \"available\": "
                << (std::filesystem::is_regular_file(outputPath) ? "true" : "false") << "}";
     }
     result << "}";
@@ -674,7 +703,7 @@ std::string savedGraphPath(const std::string &name)
 
 std::string exampleGraphPath(const std::string &name)
 {
-    return std::string(kExampleGraphDir) + "/" + name + ".json";
+    return (exampleGraphDirectory() / (name + ".json")).string();
 }
 
 std::string graphNameFromPath(const std::string &path, const std::string &prefix)
@@ -690,23 +719,19 @@ void appendGraphListEntry(std::ostringstream &out,
                           bool &first,
                           const std::string &source,
                           const std::string &name,
-                          const std::string &requiredCapability = {},
-                          bool available = true)
+                          bool loadable,
+                          bool compatible,
+                          size_t issueCount)
 {
     if (!first)
     {
         out << ", ";
     }
     first = false;
-    out << "{\"name\": \"" << jsonEscape(name) << "\", \"source\": \"" << jsonEscape(source) << "\"";
-    if (!requiredCapability.empty())
-    {
-        out << ", \"requires\": \"" << jsonEscape(requiredCapability) << "\"";
-    }
-    if (!requiredCapability.empty() || !available)
-    {
-        out << ", \"available\": " << (available ? "true" : "false");
-    }
+    out << "{\"name\": \"" << jsonEscape(name) << "\", \"source\": \"" << jsonEscape(source) << "\", ";
+    out << "\"loadable\": " << (loadable ? "true" : "false") << ", ";
+    out << "\"compatible\": " << (compatible ? "true" : "false") << ", ";
+    out << "\"issue_count\": " << issueCount;
     out << "}";
 }
 
@@ -738,24 +763,6 @@ std::vector<std::string> listGraphFiles(const std::string &directory)
     return names;
 }
 
-std::string requiredGraphCapability(const GryFlux::GraphConfig &config)
-{
-    for (const auto &node : config.nodes)
-    {
-        if (node.type == "inference.RKNN") return "rknn";
-    }
-    for (const auto &node : config.nodes)
-    {
-        if (node.type.rfind("image.", 0) == 0 || node.type.rfind("custom.", 0) == 0 ||
-            node.type.rfind("source.", 0) == 0 || node.type.rfind("preprocess.", 0) == 0 ||
-            node.type.rfind("postprocess.", 0) == 0 || node.type.rfind("output.", 0) == 0)
-        {
-            return "opencv";
-        }
-    }
-    return {};
-}
-
 void appendConfiguredGraph(std::ostringstream &out,
                            bool &first,
                            const ApiRuntimeHandlers &runtime,
@@ -763,19 +770,21 @@ void appendConfiguredGraph(std::ostringstream &out,
                            const std::string &name,
                            const std::string &path)
 {
-    std::string capability;
-    bool available = false;
+    bool loadable = false;
+    bool compatible = false;
+    size_t issueCount = 0;
     try
     {
         const auto config = GryFlux::GraphConfigLoader::loadJsonFile(path);
-        capability = requiredGraphCapability(config);
-        available = true;
+        loadable = true;
+        compatible = true;
         for (const auto &node : config.nodes)
         {
             if (!runtime.registry->contains(node.type))
             {
-                available = false;
-                break;
+                compatible = false;
+                ++issueCount;
+                continue;
             }
             const auto &descriptor = runtime.registry->descriptor(node.type);
             if (descriptor.contextContract.empty()) continue;
@@ -786,15 +795,15 @@ void appendConfiguredGraph(std::ostringstream &out,
             if (contextType.empty() || !runtime.contextRegistry->contains(contextType) ||
                 runtime.contextRegistry->descriptor(contextType).contract != descriptor.contextContract)
             {
-                available = false;
-                break;
+                compatible = false;
+                ++issueCount;
             }
         }
     }
     catch (const std::exception &)
     {
     }
-    appendGraphListEntry(out, first, source, name, capability, available);
+    appendGraphListEntry(out, first, source, name, loadable, compatible, issueCount);
 }
 
 std::string listGraphsJson(const ApiRuntimeHandlers &runtime)
@@ -802,7 +811,7 @@ std::string listGraphsJson(const ApiRuntimeHandlers &runtime)
     std::ostringstream out;
     out << "{\"graphs\": [";
     bool first = true;
-    for (const auto &name : listGraphFiles(kExampleGraphDir))
+    for (const auto &name : listGraphFiles(exampleGraphDirectory().string()))
     {
         appendConfiguredGraph(out, first, runtime, "example", name, exampleGraphPath(name));
     }
@@ -833,8 +842,8 @@ std::string loadGraphJsonByName(const std::string &rawName)
 std::string saveGraphJsonByName(const ApiRuntimeHandlers &runtime, const std::string &rawName, const std::string &body)
 {
     const auto name = sanitizeGraphName(rawName);
-    GryFlux::GraphCompiler compiler(*runtime.registry, *runtime.contextRegistry);
-    compiler.compile(GryFlux::GraphConfigLoader::loadJsonString(body));
+    (void)runtime;
+    GryFlux::GraphConfigLoader::loadJsonString(body);
 
     ensureDirectory(kSavedGraphDir);
     writeTextFile(savedGraphPath(name), body);
@@ -1381,7 +1390,7 @@ void sendUiIndex(int clientFd)
     sendResponse(clientFd,
                  200,
                  "OK",
-                 readTextFile("src/app/studio/ui/index.html"),
+                 readTextFile((uiDirectory() / "index.html").string()),
                  "text/html; charset=utf-8");
 }
 
@@ -1390,7 +1399,7 @@ void sendProfilerUi(int clientFd)
     sendResponse(clientFd,
                  200,
                  "OK",
-                 readTextFile("src/app/studio/ui/profiler.html"),
+                 readTextFile((uiDirectory() / "profiler.html").string()),
                  "text/html; charset=utf-8");
 }
 
@@ -1408,70 +1417,35 @@ std::string validateGraphJson(const ApiRuntimeHandlers &runtime, const std::stri
     return out.str();
 }
 
-bool hasTypedSlots(const GryFlux::SlotCounts &counts)
-{
-    return counts.images > 0 || counts.tensors > 0 || counts.detections > 0 ||
-           counts.tracks > 0 || counts.metadata > 0 || counts.scalars > 0;
-}
-
-std::string runCompiledPipelineJson(const GryFlux::NodeRegistry &registry,
-                                    const GryFlux::ContextRegistry &contextRegistry,
+std::string runCompiledPipelineJson(const GryFlux::NodeLibraryRegistry &nodeLibraries,
                                     const GryFlux::CompiledGraph &compiled,
                                     const std::string &graphId,
                                     size_t packetCount = 0,
                                     const std::string &profileOutput = {});
 
-std::string runPipelineJson(const GryFlux::NodeRegistry &registry,
-                            const GryFlux::ContextRegistry &contextRegistry,
+std::string runPipelineJson(const GryFlux::NodeLibraryRegistry &nodeLibraries,
                             const std::string &body,
                             size_t packetCount = 0,
                             const std::string &profileOutput = {})
 {
     const auto config = GryFlux::GraphConfigLoader::loadJsonString(body);
-    GryFlux::GraphCompiler compiler(registry, contextRegistry);
+    GryFlux::GraphCompiler compiler(nodeLibraries.nodes(), nodeLibraries.contexts());
     auto compiled = compiler.compile(config);
-    return runCompiledPipelineJson(registry,
-                                   contextRegistry,
+    return runCompiledPipelineJson(nodeLibraries,
                                    compiled,
                                    graphIdForCanonicalConfig(config),
                                    packetCount,
                                    profileOutput);
 }
 
-std::string runCompiledPipelineJson(const GryFlux::NodeRegistry &registry,
-                                    const GryFlux::ContextRegistry &contextRegistry,
+std::string runCompiledPipelineJson(const GryFlux::NodeLibraryRegistry &nodeLibraries,
                                     const GryFlux::CompiledGraph &compiled,
                                     const std::string &graphId,
                                     size_t packetCount,
                                     const std::string &profileOutput)
 {
     GryFlux::Profiling::reset();
-    std::string resultJson;
-
-#ifdef GRYFLUX_HAS_OPENCV
-    if (GryFluxVision::isVisionGraph(compiled))
-    {
-        resultJson = GryFluxVision::runResultToJson(
-            GryFluxVision::runFromCompiled(registry, contextRegistry, compiled, packetCount));
-    }
-    else
-#endif
-    if (hasTypedSlots(compiled.slotCounts))
-    {
-        resultJson = slotPipelineRunResultToJson(
-            runSlotPipelineFromCompiled(registry,
-                                        contextRegistry,
-                                        compiled,
-                                        packetCount == 0 ? kDefaultSlotPacketCount : packetCount));
-    }
-    else
-    {
-        resultJson = examplePipelineRunResultToJson(
-            runExamplePipelineFromCompiled(registry,
-                                           contextRegistry,
-                                           compiled,
-                                           packetCount == 0 ? kDefaultExamplePacketCount : packetCount));
-    }
+    auto resultJson = nodeLibraries.run(compiled, packetCount);
     return attachProfilerSnapshot(std::move(resultJson), graphId, profileOutput);
 }
 
@@ -1535,7 +1509,7 @@ std::string runCachedPipelineJson(const ApiRuntimeHandlers &runtime, const std::
         throw std::runtime_error("Compiled graph '" + graphId + "' not found");
     }
     touchCompiledGraph(cache, it);
-    return runCompiledPipelineJson(*runtime.registry, *runtime.contextRegistry, it->second.compiled, graphId);
+    return runCompiledPipelineJson(*runtime.nodeLibraries, it->second.compiled, graphId);
 }
 
 std::string graphCompileErrorToJson(const GryFlux::GraphCompileException &e)
@@ -1584,11 +1558,31 @@ std::string graphConfigErrorToJson(const GryFlux::GraphConfigException &e)
     return out.str();
 }
 
+std::string healthJson(const GryFlux::NodeLibraryRegistry &nodeLibraries)
+{
+    std::ostringstream out;
+    out << "{\"ok\": true, \"capabilities\": {\"profiling\": "
+        << (kProfilingAvailable ? "true" : "false");
+    for (const auto &capability : nodeLibraries.capabilities())
+    {
+        out << ", \"" << jsonEscape(capability.id) << "\": true";
+    }
+    out << "}, \"capability_labels\": {\"profiling\": \"Profiling\"";
+    for (const auto &capability : nodeLibraries.capabilities())
+    {
+        out << ", \"" << jsonEscape(capability.id) << "\": \""
+            << jsonEscape(capability.displayName) << "\"";
+    }
+    out << "}, \"profiler\": {\"enabled\": "
+        << (GryFlux::Profiling::isEnabled() ? "true" : "false") << "}}";
+    return out.str();
+}
+
 void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
 {
     try
     {
-        if (!runtime.registry || !runtime.contextRegistry)
+        if (!runtime.registry || !runtime.contextRegistry || !runtime.nodeLibraries)
         {
             throw std::runtime_error("API runtime registry is null");
         }
@@ -1601,15 +1595,7 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
         }
         else if (request.method == "GET" && request.path == "/api/health")
         {
-            sendResponse(clientFd,
-                         200,
-                         "OK",
-                         std::string("{\"ok\": true, \"capabilities\": {\"opencv\": ") +
-                             (kOpenCvAvailable ? "true" : "false") + ", \"profiling\": " +
-                             (kProfilingAvailable ? "true" : "false") +
-                             ", \"rknn\": " + (kRknnAvailable ? "true" : "false") +
-                             "}, \"profiler\": {\"enabled\": " +
-                             (GryFlux::Profiling::isEnabled() ? "true" : "false") + "}}");
+            sendResponse(clientFd, 200, "OK", healthJson(*runtime.nodeLibraries));
         }
         else if (request.method == "GET" && request.path.rfind("/api/preview/file/", 0) == 0)
         {
@@ -1626,7 +1612,7 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
                              "{\"ok\": false, \"error\": \"" + jsonEscape(e.what()) + "\"}");
             }
         }
-#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+#if GRYFLUX_HAS_VIDEO_PREVIEW
         else if (request.method == "GET" && request.path.rfind("/api/preview/frame/", 0) == 0)
         {
             try
@@ -1647,7 +1633,7 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
         {
             try
             {
-                sendResponse(clientFd, 200, "OK", previewInfoJson(request.body));
+                sendResponse(clientFd, 200, "OK", previewInfoJson(*runtime.nodeLibraries, request.body));
             }
             catch (const GryFlux::GraphConfigException &e)
             {
@@ -2095,16 +2081,14 @@ private:
 };
 
 int runHeadless(const CommandLineOptions &options,
-                const GryFlux::NodeRegistry &registry,
-                const GryFlux::ContextRegistry &contextRegistry)
+                const GryFlux::NodeLibraryRegistry &nodeLibraries)
 {
     ScopedConsoleSilencer consoleSilencer(options.quiet);
     try
     {
         GryFlux::Profiling::setEnabled(options.profile);
         const auto graphJson = readGraphInput(options.graphPath);
-        const auto result = runPipelineJson(registry,
-                                            contextRegistry,
+        const auto result = runPipelineJson(nodeLibraries,
                                             graphJson,
                                             options.packetCount,
                                             options.profileOutput);
@@ -2162,21 +2146,12 @@ int main(int argc, char **argv)
 
     GryFlux::NodeRegistry registry;
     GryFlux::ContextRegistry contextRegistry;
-    registerExampleNodes(registry);
-    registerExampleContexts(contextRegistry);
-#ifdef GRYFLUX_HAS_OPENCV
-    registerImageExampleNodes(registry);
-    registerCustomImageNodes(registry);
-    registerCapabilityNodes(registry);
-#endif
-#if GRYFLUX_HAS_RKNN
-    registerRknnInferenceNode(registry);
-    registerRknnInferenceContext(contextRegistry);
-#endif
+    GryFlux::NodeLibraryRegistry nodeLibraries(registry, contextRegistry);
+    registerNodeLibraries(nodeLibraries);
 
     if (!options.graphPath.empty())
     {
-        return runHeadless(options, registry, contextRegistry);
+        return runHeadless(options, nodeLibraries);
     }
 
     if (!kStudioUiEnabled)
@@ -2189,9 +2164,10 @@ int main(int argc, char **argv)
     CompiledGraphCache compiledGraphCache;
     runtime.registry = &registry;
     runtime.contextRegistry = &contextRegistry;
+    runtime.nodeLibraries = &nodeLibraries;
     runtime.compiledGraphCache = &compiledGraphCache;
-    runtime.runPipeline = [&registry, &contextRegistry](const std::string &graphJson) {
-        return runPipelineJson(registry, contextRegistry, graphJson);
+    runtime.runPipeline = [&nodeLibraries](const std::string &graphJson) {
+        return runPipelineJson(nodeLibraries, graphJson);
     };
 
     const int port = options.port;
@@ -2262,6 +2238,11 @@ int main(int argc, char **argv)
             std::cerr << "accept failed: " << std::strerror(errno) << std::endl;
             break;
         }
+
+        timeval clientTimeout{};
+        clientTimeout.tv_sec = kClientReceiveTimeoutSeconds;
+        clientTimeout.tv_usec = 0;
+        setsockopt(clientFd, SOL_SOCKET, SO_RCVTIMEO, &clientTimeout, sizeof(clientTimeout));
 
         handleClient(clientFd, runtime);
         close(clientFd);

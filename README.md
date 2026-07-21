@@ -2,12 +2,12 @@
 
 **面向嵌入式 AI 推理链路的可视化 DAG 编排界面**
 
-GryFluxUI 是 GryFlux 项目的图编辑与控制面。它提供类似 ComfyUI 的节点插入、参数配置、连线编排和 JSON 配置生成能力；C++ 后端负责把 UI 生成的图配置编译为不可变 `GraphTemplate`，运行时仍然走 GryFlux 原有的高性能异步 DAG 调度路径。
+GryFluxUI 是 [GryFlux](https://github.com/Grifcc/GryFlux) 项目的图编辑与控制面(GryFlux 是一个专为嵌入式 AI 推理和实时数据处理设计的 C++ 框架，提供自动并行调度、硬件资源管理和流式处理能力)。它提供类似 ComfyUI 的节点插入、参数配置、连线编排和 JSON 配置生成能力；C++ 后端负责把 UI 生成的图配置编译为不可变 `GraphTemplate`，运行时仍然走 GryFlux 原有的高性能异步 DAG 调度路径。
 
 ---
 
 ## UI 界面预览
-![alt text](docs/images/gryfluxui-preview.png)
+![alt text](docs/images/gryfluxui.jpg)
 ---
 
 ## 项目定位
@@ -75,9 +75,14 @@ src/app/studio/
   ui/index.html           # GryFluxUI 前端页面
 
 src/node_library/
-  example/                # 示例节点库
-    context/              # 示例 Context 实现与注册
-    image/                # OpenCV 图像示例节点与运行封装
+  CMakeLists.txt          # 仅发现并聚合节点库
+  cmake/                  # 通用声明、发现与注册入口生成逻辑
+  libraries/              # 每个节点库独立的构建清单和依赖探测
+    example/              # 无第三方依赖的基础示例
+    image_example/        # OpenCV 图像示例
+    <name>/               # 其他自包含节点库
+  templates/custom_library/
+                           # 可复制的独立节点库模板
 
 src/app/example/config/
   example_graph.json      # Any packet 示例图
@@ -87,6 +92,7 @@ include/framework/
 src/framework/
   graph_compiler.*        # JSON -> GraphTemplate 编译
   context_registry.*      # Context 实现注册、默认选择与资源池创建
+  node_library_registry.* # 节点库能力、运行器和预览解析扩展协议
   node_registry.*         # 节点描述和构造函数注册
   pipeline_runtime.*      # 编译图运行封装
   slot_packet.*           # 按节点端口自动分配的 typed packet
@@ -103,7 +109,7 @@ cmake -S . -B build
 cmake --build build -j
 ```
 
-CMake 会自动探测 OpenCV。找到 OpenCV 时，同一个 `gryflux_studio` 会包含图像节点；未找到时仍会正常构建和运行，界面会标记图像能力不可用。项目不提供图像处理 fallback。
+CMake 会由各节点库自行探测依赖。某个依赖不可用时只跳过对应节点库，框架和其他节点库仍可正常构建。
 
 常用选项：
 
@@ -221,26 +227,27 @@ pkill -f gryflux_studio
 
 ## 新增自定义节点
 
-节点、Context、Packet、Source/Consumer 和 CMake 的完整开发指南见 [`src/node_library/README.md`](src/node_library/README.md)。节点开发辅助接口位于 `include/framework/node_library.h`，可减少端口、参数和工厂注册样板代码。
+节点、Context、Packet、Source/Consumer 和 CMake 的完整开发指南见 [`src/node_library/README.md`](src/node_library/README.md)。节点开发辅助接口位于 `include/framework/node_library.h`，可减少端口、参数和工厂注册样板代码；节点库通过 `NodeLibraryRegistry` 和 CMake 聚合入口接入，Studio 不依赖具体节点或硬件后端。
 
-推荐把节点放入 `src/node_library/<your_library>`。一个节点进入 GryFluxUI 通常需要三部分：
+复制 `src/node_library/templates/custom_library/` 到 `src/node_library/libraries/<your_library>/`，并在该目录维护源码、依赖和注册入口声明。根节点库 CMake 会自动发现它，无需随第三方库增加 OpenCV、SDK 或其他特判。一个节点进入 GryFluxUI 通常需要四部分：
 
 1. 实现 `NodeBase::execute()`，只处理运行时逻辑。
 2. 注册 `NodeDescriptor`，描述节点类型、端口、参数和 Context 契约。
 3. 注册构造函数，把参数和端口 slot 编译为可运行节点实例。
+4. 在节点库自己的 CMake 中声明源码、依赖和注册入口；无需修改根节点库或 Studio CMake。
 
 图像处理节点可以参考：
 
 ```text
-src/node_library/example/image/custom_image_nodes.cpp
-src/node_library/example/image/image_example_nodes.cpp
+src/node_library/libraries/image_example/custom_image_nodes.cpp
+src/node_library/libraries/image_example/image_example_nodes.cpp
 ```
 
 普通 DAG 节点可以参考：
 
 ```text
-src/node_library/example/register_example_nodes.cpp
-src/node_library/example/nodes/
+src/node_library/libraries/example/register_nodes.cpp
+src/node_library/libraries/example/nodes/
 ```
 
 ### 替换 Context 后端
@@ -252,11 +259,17 @@ src/node_library/example/nodes/
   "id": "inference",
   "type": "model.Inference",
   "role": "task",
-  "context": "model.rknn"
+  "context": "model.accelerated"
 }
 ```
 
-节点描述只声明逻辑契约，例如 `model.inference`；`model.rknn` 与 `model.tensorrt` 分别在 `ContextRegistry` 注册，并声明自己提供该契约。没有写 `context` 的旧图会使用契约的默认实现。实现不存在、契约不匹配或契约没有默认实现时，图会在编译阶段报错，不会等到运行后才失败。
+节点描述只声明逻辑契约，例如 `model.inference`；不同实现分别在 `ContextRegistry` 注册，并声明自己提供该契约。选择“自动”时 JSON 不写 `context`，图会使用当前环境为该契约注册的默认实现，适合跨平台复用；显式选择实现则把它作为部署偏好保存。
+
+图列表将“配置可导入”和“当前设备可运行”分开处理。包含未安装节点或不可用 Context 的图仍可导入和保存，界面会标红具体问题节点；校验或运行时才会阻止执行。切换该节点的 Context，并按目标后端调整模型路径等部署参数后即可重新校验。
+
+实现不存在、契约不匹配或契约没有默认实现时，图会在编译阶段给出带节点 ID 的错误，不会等到推理过程中才失败。
+
+资源池同时考虑 Context 实现类型和节点最终参数。同一实现使用相同参数时会共享资源池；模型路径、设备实例数等参数不同时会自动创建独立资源池，因此一个图可以安全复用同一种硬件 Context 实现加载多个模型。
 
 
 示例提供以下可切换实现，可直接在 UI 中验证：

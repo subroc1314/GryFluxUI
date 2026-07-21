@@ -22,9 +22,9 @@ namespace GryFlux
 {
 
     /**
-     * @brief 硬件资源上下文基类
+     * @brief 执行资源上下文基类
      *
-     * 用户应继承此类实现特定的硬件资源上下文（如 NPUContext、DPUContext、TrackerContext 等）
+     * 节点库继承此类封装需要受控共享或限制并发的执行资源。
      */
     class Context
     {
@@ -35,7 +35,7 @@ namespace GryFlux
     /**
      * @brief 空上下文（None 模式）
      *
-     * 用于不需要硬件资源的 CPU 任务。
+     * 用于不需要独立执行资源的普通任务。
      * 这样所有任务函数都可以使用 Context& 引用，避免 nullptr。
      */
     class None : public Context

@@ -47,8 +47,9 @@ public:
 
     // 仅实例化编译图实际使用的实现，避免初始化无关硬件后端。
     std::shared_ptr<ResourcePool> createResourcePool(
-        const std::vector<std::string> &requiredTypes,
-        const std::unordered_map<std::string, NodeParams> &contextParams = {}) const;
+        const std::vector<std::string> &requiredResourceKeys,
+        const std::unordered_map<std::string, NodeParams> &contextParams = {},
+        const std::unordered_map<std::string, std::string> &contextTypesByResourceKey = {}) const;
 
 private:
     struct Entry
