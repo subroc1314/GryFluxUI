@@ -8,6 +8,7 @@
  *************************************************************************************************************************/
 
 #include "framework/context.h"
+#include "framework/graph/node_params.h"
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -32,16 +33,23 @@ struct ContextDescriptor
 class ContextRegistry
 {
 public:
-    using Factory = std::function<std::vector<std::shared_ptr<Context>>()>;
+    // Context 工厂接收选择该实现的节点的最终参数，例如模型路径和设备数量。
+    using Factory = std::function<std::vector<std::shared_ptr<Context>>(const NodeParams &)>;
+    using LegacyFactory = std::function<std::vector<std::shared_ptr<Context>>()>;
 
     void registerContext(ContextDescriptor descriptor, Factory factory);
+    // 兼容不需要图配置参数的旧 Context 库。
+    void registerContext(ContextDescriptor descriptor, LegacyFactory factory);
     bool contains(const std::string &type) const;
     const ContextDescriptor &descriptor(const std::string &type) const;
     std::string defaultForContract(const std::string &contract) const;
     std::vector<ContextDescriptor> listDescriptors() const;
 
     // 仅实例化编译图实际使用的实现，避免初始化无关硬件后端。
-    std::shared_ptr<ResourcePool> createResourcePool(const std::vector<std::string> &requiredTypes) const;
+    std::shared_ptr<ResourcePool> createResourcePool(
+        const std::vector<std::string> &requiredResourceKeys,
+        const std::unordered_map<std::string, NodeParams> &contextParams = {},
+        const std::unordered_map<std::string, std::string> &contextTypesByResourceKey = {}) const;
 
 private:
     struct Entry

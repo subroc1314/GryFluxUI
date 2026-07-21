@@ -65,6 +65,16 @@ public:
         return values_;
     }
 
+    bool operator==(const NodeParams &other) const
+    {
+        return values_ == other.values_;
+    }
+
+    bool operator!=(const NodeParams &other) const
+    {
+        return !(*this == other);
+    }
+
 private:
     std::unordered_map<std::string, NodeParamValue> values_;
 };

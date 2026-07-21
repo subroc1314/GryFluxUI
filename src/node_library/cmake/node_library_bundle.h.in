@@ -1,0 +1,9 @@
+#pragma once
+
+namespace GryFlux
+{
+class NodeLibraryRegistry;
+}
+
+// 由节点库 CMake 自动聚合，应用无需感知具体节点或硬件后端。
+void registerNodeLibraries(GryFlux::NodeLibraryRegistry &registry);

@@ -21,11 +21,6 @@ struct ExamplePipelineRunResult
     double throughputPps = 0.0;
 };
 
-ExamplePipelineRunResult runExamplePipelineFromJson(const GryFlux::NodeRegistry &registry,
-                                                    const GryFlux::ContextRegistry &contextRegistry,
-                                                    const std::string &graphJson,
-                                                    size_t packetCount = 60);
-
 ExamplePipelineRunResult runExamplePipelineFromCompiled(const GryFlux::NodeRegistry &registry,
                                                         const GryFlux::ContextRegistry &contextRegistry,
                                                         const GryFlux::CompiledGraph &compiled,

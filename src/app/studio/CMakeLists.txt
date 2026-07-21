@@ -4,12 +4,16 @@ add_executable(gryflux_studio
 )
 
 target_link_libraries(gryflux_studio
-    gryflux_node_library_example
+    gryflux_node_libraries
     ${dynamic_libs}
 )
 
 target_include_directories(gryflux_studio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
+)
+target_compile_definitions(gryflux_studio PRIVATE
+    GRYFLUX_SOURCE_UI_DIR="${CMAKE_CURRENT_SOURCE_DIR}/ui"
+    GRYFLUX_SOURCE_EXAMPLE_DIR="${PROJECT_SOURCE_DIR}/src/app/example/config"
 )
 
 if(BUILD_STUDIO)

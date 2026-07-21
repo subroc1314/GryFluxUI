@@ -12,9 +12,7 @@ SlotPacket::SlotPacket(uint64_t idx, SlotCounts counts)
     : idx_(idx), counts_(counts)
 {
     // 按图编译器计算出的槽位数量精确分配存储。
-#ifdef GRYFLUX_HAS_OPENCV
     images_.resize(counts_.images);
-#endif
     tensors_.resize(counts_.tensors);
     detections_.resize(counts_.detections);
     tracks_.resize(counts_.tracks);
@@ -25,12 +23,28 @@ SlotPacket::SlotPacket(uint64_t idx, SlotCounts counts)
 #ifdef GRYFLUX_HAS_OPENCV
 cv::Mat &SlotPacket::image(size_t idx)
 {
-    return checkedAt(images_, idx, "image");
+    auto &value = checkedAt(images_, idx, "image");
+    if (!value.has_value())
+    {
+        value.emplace<cv::Mat>();
+    }
+    auto *image = std::any_cast<cv::Mat>(&value);
+    if (image == nullptr)
+    {
+        throw std::runtime_error("Image slot contains an incompatible value");
+    }
+    return *image;
 }
 
 const cv::Mat &SlotPacket::image(size_t idx) const
 {
-    return checkedAt(images_, idx, "image");
+    const auto &value = checkedAt(images_, idx, "image");
+    const auto *image = std::any_cast<cv::Mat>(&value);
+    if (image == nullptr)
+    {
+        throw std::runtime_error("Image slot is empty or contains an incompatible value");
+    }
+    return *image;
 }
 #endif
 

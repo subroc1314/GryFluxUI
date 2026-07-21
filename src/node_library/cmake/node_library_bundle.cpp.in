@@ -1,0 +1,7 @@
+#include "node_library_bundle.h"
+
+#include "framework/node_library_registry.h"
+@GRYFLUX_NODE_LIBRARY_INCLUDES@
+void registerNodeLibraries(GryFlux::NodeLibraryRegistry &registry)
+{
+@GRYFLUX_NODE_LIBRARY_CALLS@}

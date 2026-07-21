@@ -16,30 +16,16 @@ namespace GryFlux
  *
  * @par 示例
  * @code
- * class YoloInferenceNode : public NodeBase {
+ * class TransformNode : public NodeBase {
  * private:
- *     float nmsThreshold_;
- *     float confThreshold_;
- *
- *     void decodeOutput(std::vector<float>& rawOutput);
- *     void applyNMS(std::vector<Detection>& detections);
+ *     float factor_;
  *
  * public:
- *     YoloInferenceNode(float nmsThresh, float confThresh)
- *         : nmsThreshold_(nmsThresh), confThreshold_(confThresh) {}
- *
+ *     explicit TransformNode(float factor) : factor_(factor) {}
  *     void execute(DataPacket& packet, Context& ctx) override {
  *         auto& p = static_cast<MyDataPacket&>(packet);
- *         auto& npu = static_cast<NPUContext&>(ctx);
- *
- *         // 1. 推理
- *         npu.runInference();
- *
- *         // 2. 解码输出
- *         decodeOutput(p.rawOutput);
- *
- *         // 3. NMS 后处理
- *         applyNMS(p.detections);
+ *         (void)ctx;
+ *         p.output = p.input * factor_;
  *     }
  * };
  * @endcode

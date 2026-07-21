@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace GryFlux
 {
@@ -26,7 +27,13 @@ struct CompiledGraph
     std::shared_ptr<GraphTemplate> graphTemplate;
     SlotCounts slotCounts;
     std::vector<std::string> topologicalNodeIds;
+    // 调度器使用资源键获取 Context。无参数冲突时资源键与 Context 类型相同。
     std::vector<std::string> requiredContextTypes;
+    // 参数化 Context 可为同一实现类型创建多个独立资源池。
+    std::unordered_map<std::string, NodeParams> contextParams;
+    std::unordered_map<std::string, std::string> contextTypesByResourceKey;
+    // 保存已校验的源配置，供数据源和输出等专用管线组件读取。
+    GraphConfig config;
     GraphRuntimeConfig runtime;
 };
 

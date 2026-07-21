@@ -257,6 +257,26 @@
       border-radius: 6px;
     }
 
+    .palette-item {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 3px;
+      align-items: start;
+      padding: 7px 9px;
+      line-height: 1.3;
+    }
+
+    .palette-item-name,
+    .palette-item-type {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+
+    .palette-item-name {
+      font-weight: 600;
+    }
+
     .palette-item small, .graph-item small {
       color: var(--muted);
       font-size: 11px;
@@ -264,6 +284,15 @@
 
     .graph-item {
       grid-template-columns: 1fr;
+    }
+
+    .graph-item.compatibility-warning {
+      border-color: rgba(180, 93, 18, 0.55);
+      background: #fff8f0;
+    }
+
+    .graph-item.compatibility-warning small {
+      color: var(--warn);
     }
 
     .json-config-entry {
@@ -312,7 +341,8 @@
 
     .canvas-wrap {
       position: relative;
-      overflow: hidden;
+      overflow: auto;
+      cursor: grab;
       background:
         linear-gradient(#edf0f4 1px, transparent 1px),
         linear-gradient(90deg, #edf0f4 1px, transparent 1px);
@@ -323,6 +353,14 @@
       position: relative;
       width: 100%;
       height: 100%;
+      min-width: 100%;
+      min-height: 100%;
+      cursor: inherit;
+    }
+
+    .canvas-wrap.panning {
+      cursor: grabbing;
+      user-select: none;
     }
 
     svg.edges {
@@ -367,11 +405,12 @@
     }
 
     .node-head {
-      height: 34px;
-      padding: 0 10px;
+      min-height: 34px;
+      padding: 7px 10px;
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
+      gap: 8px;
       background: #f9fafb;
       border-bottom: 1px solid var(--line);
       cursor: grab;
@@ -380,16 +419,20 @@
     .node-title {
       font-size: 13px;
       font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      max-width: 128px;
+      min-width: 0;
+      flex: 1 1 auto;
+      line-height: 1.3;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
 
     .node-role {
       font-size: 10px;
       color: var(--muted);
       text-transform: uppercase;
+      flex: 0 0 auto;
+      line-height: 17px;
+      white-space: nowrap;
     }
 
     .ports {
@@ -455,6 +498,49 @@
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto;
       min-width: 0;
+    }
+
+    .node.has-preview {
+      min-height: 214px;
+    }
+
+    .node-preview {
+      border-top: 1px solid var(--line);
+      padding: 7px 8px 8px;
+    }
+
+    .node-preview-label {
+      color: var(--muted);
+      font-size: 10px;
+      margin-bottom: 5px;
+    }
+
+    .node-preview-frame {
+      height: 132px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: #f7f8fa;
+    }
+
+    .node-preview-frame img,
+    .node-preview-frame video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #111;
+    }
+
+    .node-preview-empty {
+      padding: 8px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.35;
     }
 
     .right-view {
@@ -539,6 +625,17 @@
     .field.error input, .field.error select {
       border-color: var(--danger);
       box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12);
+    }
+
+    .node-issue {
+      margin-bottom: 12px;
+      padding: 8px 9px;
+      border-left: 3px solid var(--danger);
+      background: rgba(180, 35, 24, 0.06);
+      color: var(--danger);
+      font-size: 12px;
+      line-height: 1.45;
+      overflow-wrap: anywhere;
     }
 
     .param-meta {
@@ -744,18 +841,33 @@
       errorNodeId: null,
       errorParamName: null,
       errorContext: false,
+      nodeIssues: {},
       rightView: "inspector",
       dragging: null,
+      canvasPanning: null,
       graphs: [],
-      openSideSections: {},
+      openSideSections: { nodeLibrary: false, graphConfig: false },
       openNodeGroups: {},
       openGraphGroups: {},
-      capabilities: { opencv: false, profiling: false },
+      capabilities: { profiling: false },
+      capabilityLabels: {},
       profilingEnabled: false,
       profilingBusy: false,
       latestProfilerSnapshot: null,
       runtime: { threadPoolSize: 0, maxActivePackets: 0 },
-      compiledGraphId: ""
+      compiledGraphId: "",
+      preview: {
+        inputNodeId: "",
+        inputUrl: "",
+        inputKind: "image",
+        inputPoster: "",
+        outputNodeId: "",
+        outputUrl: "",
+        outputKind: "image",
+        outputPoster: "",
+        outputAvailable: false,
+        version: 0
+      }
     };
 
     const el = {
@@ -768,6 +880,7 @@
       nodeLibraryCount: document.getElementById("nodeLibraryCount"),
       graphConfigCount: document.getElementById("graphConfigCount"),
       filter: document.getElementById("filter"),
+      canvasWrap: document.querySelector(".canvas-wrap"),
       canvas: document.getElementById("canvas"),
       edges: document.getElementById("edges"),
       inspectorView: document.getElementById("inspectorView"),
@@ -782,54 +895,6 @@
       profilingEnabled: document.getElementById("profilingEnabled"),
       threadPoolSize: document.getElementById("threadPoolSize"),
       maxActivePackets: document.getElementById("maxActivePackets")
-    };
-
-    // 内置示例提供快速图模板，不改动用户保存的配置。
-    const imageDemo = {
-      nodes: [
-        { id: "input", type: "image.Input", role: "input", params: { width: 16, height: 16 }, x: 80, y: 100 },
-        { id: "add_const", type: "image.AddConst", role: "task", params: { delta: 10 }, x: 320, y: 100 },
-        { id: "custom_blur", type: "custom.Blur", role: "task", params: { kernel_size: 3 }, x: 560, y: 100 },
-        { id: "invert", type: "image.Invert", role: "task", params: {}, x: 800, y: 100 },
-        { id: "output", type: "image.Output", role: "output", params: { validate_expected: true, delta_before_invert: 10 }, x: 1040, y: 100 }
-      ],
-      edges: [
-        { from: "input", from_port: "image", to: "add_const", to_port: "image" },
-        { from: "add_const", from_port: "image", to: "custom_blur", to_port: "image" },
-        { from: "custom_blur", from_port: "image", to: "invert", to_port: "image" },
-        { from: "invert", from_port: "image", to: "output", to_port: "image" }
-      ]
-    };
-
-    const exampleDemo = {
-      nodes: [
-        { id: "input", type: "example.Input", role: "input", params: { delay_ms: 2 }, x: 80, y: 150 },
-        { id: "b_mul", type: "example.BMulConst", role: "task", params: {}, x: 300, y: 60 },
-        { id: "c_sub", type: "example.CSubConst", role: "task", params: { delay_ms: 2 }, x: 300, y: 180 },
-        { id: "d_mul", type: "example.DMulConst", role: "task", params: {}, x: 300, y: 300 },
-        { id: "e_div", type: "example.EDivConst", role: "task", params: { delay_ms: 2 }, x: 520, y: 40 },
-        { id: "f_mul", type: "example.FMulConst", role: "task", params: {}, x: 520, y: 160 },
-        { id: "g_add", type: "example.GAdd", role: "task", params: {}, x: 520, y: 300 },
-        { id: "h_add", type: "example.HAdd", role: "task", params: {}, x: 760, y: 160 },
-        { id: "i_add", type: "example.IAdd", role: "task", params: {}, x: 1000, y: 200 },
-        { id: "output", type: "example.Output", role: "output", params: { delay_ms: 2 }, x: 1240, y: 200 }
-      ],
-      edges: [
-        { from: "input", from_port: "out", to: "b_mul", to_port: "in" },
-        { from: "input", from_port: "out", to: "c_sub", to_port: "in" },
-        { from: "input", from_port: "out", to: "d_mul", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "e_div", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "f_mul", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "g_add", to_port: "b" },
-        { from: "c_sub", from_port: "out", to: "g_add", to_port: "c" },
-        { from: "d_mul", from_port: "out", to: "g_add", to_port: "d" },
-        { from: "e_div", from_port: "out", to: "h_add", to_port: "e" },
-        { from: "f_mul", from_port: "out", to: "h_add", to_port: "f" },
-        { from: "g_add", from_port: "out", to: "h_add", to_port: "g" },
-        { from: "h_add", from_port: "out", to: "i_add", to_port: "h" },
-        { from: "d_mul", from_port: "out", to: "i_add", to_port: "d" },
-        { from: "i_add", from_port: "out", to: "output", to_port: "in" }
-      ]
     };
 
     function descriptor(type) {
@@ -871,7 +936,8 @@
     }
 
     function defaultContextType(desc) {
-      const context = compatibleContexts(desc).find(item => item.default);
+      const contexts = compatibleContexts(desc);
+      const context = contexts.find(item => item.default) || contexts[0];
       return context ? context.type : "";
     }
 
@@ -891,19 +957,24 @@
 
     // 将画布序列化为图编译器消费的配置合约。
     function graphConfig() {
+      const nodeParams = {};
+      const positions = {};
+      state.nodes.forEach(node => {
+        if (Object.keys(node.params || {}).length) nodeParams[node.id] = { ...node.params };
+        positions[node.id] = { x: Math.round(node.x || 0), y: Math.round(node.y || 0) };
+      });
       return {
         runtime: {
           thread_pool_size: state.runtime.threadPoolSize,
           max_active_packets: state.runtime.maxActivePackets
         },
+        node_params: nodeParams,
+        ui: { positions },
         nodes: state.nodes.map(n => ({
           id: n.id,
           type: n.type,
           role: n.role,
-          ...(n.context ? { context: n.context } : {}),
-          params: n.params || {},
-          x: Math.round(n.x || 0),
-          y: Math.round(n.y || 0)
+          ...(n.context ? { context: n.context } : {})
         })),
         edges: state.edges.map(e => ({
           from: e.from,
@@ -914,38 +985,199 @@
       };
     }
 
-    function unavailableNodeTypes() {
-      const registeredTypes = new Set(state.descriptors.map(item => item.type));
-      return [...new Set(state.nodes.map(node => node.type).filter(type => !registeredTypes.has(type)))];
+    function clearPreviewMedia(media, empty, message) {
+      media.hidden = true;
+      media.removeAttribute("src");
+      media.dataset.previewSource = "";
+      empty.hidden = false;
+      empty.textContent = message;
+    }
+
+    function setPreviewMedia(media, empty, url, message) {
+      if (!url) {
+        clearPreviewMedia(media, empty, message);
+        return;
+      }
+      const source = `${url}${url.includes("?") ? "&" : "?"}preview=${state.preview.version}`;
+      if (media.dataset.previewSource === source) return;
+      media.dataset.previewSource = source;
+      const show = () => {
+        media.hidden = false;
+        empty.hidden = true;
+      };
+      if (media.tagName === "VIDEO") media.onloadeddata = show;
+      else media.onload = show;
+      media.onerror = () => clearPreviewMedia(media, empty, "预览暂不可用");
+      if (media.tagName === "VIDEO") {
+        const poster = media.closest(".node-preview")?.dataset.posterUrl || "";
+        media.poster = poster ? `${poster}${poster.includes("?") ? "&" : "?"}preview=${state.preview.version}` : "";
+        if (poster) {
+          media.hidden = false;
+          empty.hidden = true;
+        }
+      }
+      media.src = source;
+    }
+
+    function updateNodePreviews() {
+      el.canvas.querySelectorAll(".node[data-preview-role]").forEach(node => {
+        const media = node.querySelector("[data-preview-media]");
+        const empty = node.querySelector("[data-preview-empty]");
+        const role = node.dataset.previewRole;
+        const url = role === "input" ? state.preview.inputUrl : state.preview.outputAvailable ? state.preview.outputUrl : "";
+        const poster = role === "input" ? state.preview.inputPoster : state.preview.outputAvailable ? state.preview.outputPoster : "";
+        node.querySelector(".node-preview")?.setAttribute("data-poster-url", poster);
+        const message = role === "input" ? "输入预览不可用" : "运行完成后显示";
+        setPreviewMedia(media, empty, url, message);
+      });
+    }
+
+    async function refreshPreview(showOutput) {
+      try {
+        const response = await fetch("/api/preview/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphConfig())
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "预览解析失败");
+
+        if (!data.supported) {
+          state.preview = {
+            inputNodeId: "", inputUrl: "", inputKind: "image", inputPoster: "",
+            outputNodeId: "", outputUrl: "", outputKind: "image", outputPoster: "",
+            outputAvailable: false, version: Date.now()
+          };
+          renderNodes();
+          renderEdges();
+          return;
+        }
+        const output = showOutput && data.output && data.output.available ? data.output : null;
+        state.preview = {
+          inputNodeId: data.input ? data.input.node_id || "" : "",
+          inputUrl: data.input ? data.input.url : "",
+          inputKind: data.input ? data.input.kind || "image" : "image",
+          inputPoster: data.input ? data.input.poster_url || "" : "",
+          outputNodeId: data.output ? data.output.node_id || "" : "",
+          outputUrl: output ? output.url : "",
+          outputKind: output ? output.kind || "image" : "image",
+          outputPoster: output ? output.poster_url || "" : "",
+          outputAvailable: Boolean(output),
+          version: Date.now()
+        };
+        renderNodes();
+        renderEdges();
+      } catch (error) {
+        state.preview = {
+          inputNodeId: "", inputUrl: "", inputKind: "image", inputPoster: "",
+          outputNodeId: "", outputUrl: "", outputKind: "image", outputPoster: "",
+          outputAvailable: false, version: Date.now()
+        };
+        renderNodes();
+        renderEdges();
+      }
+    }
+
+    function refreshNodeIssues() {
+      const issues = {};
+      state.nodes.forEach(node => {
+        const desc = state.descriptors.find(item => item.type === node.type);
+        if (!desc) {
+          issues[node.id] = {
+            code: "node.unavailable",
+            message: `当前环境未注册节点类型 ${node.type}`
+          };
+          return;
+        }
+
+        const contract = desc.context_contract || "";
+        if (!contract) {
+          if (node.context) {
+            issues[node.id] = {
+              code: "context.unexpected",
+              message: `节点不接受 Context，但图中指定了 ${node.context}`
+            };
+          }
+          return;
+        }
+
+        const selected = node.context || defaultContextType(desc);
+        if (!selected) {
+          issues[node.id] = {
+            code: "context.missing_default",
+            message: `当前环境没有提供契约 ${contract} 的 Context`
+          };
+          return;
+        }
+        const context = state.contexts.find(item => item.type === selected);
+        if (!context) {
+          issues[node.id] = {
+            code: "context.unavailable",
+            message: `Context ${selected} 当前不可用，请为此节点选择本机后端`
+          };
+          return;
+        }
+        if (context.contract !== contract) {
+          issues[node.id] = {
+            code: "context.incompatible",
+            message: `Context ${selected} 不满足节点契约 ${contract}`
+          };
+        }
+      });
+      state.nodeIssues = issues;
+      return issues;
     }
 
     function ensureGraphCapabilities() {
-      const unavailable = unavailableNodeTypes();
-      if (!unavailable.length) return true;
+      const issues = refreshNodeIssues();
+      const first = Object.entries(issues)[0];
+      if (!first) return true;
 
-      const usesImageNodes = unavailable.some(type => type.startsWith("image.") || type === "custom.Blur");
-      const reason = usesImageNodes && !state.capabilities.opencv
-        ? "当前环境未检测到 OpenCV，图像节点不可用"
-        : "当前服务未注册这些节点类型";
-      setResult(`${reason}：${unavailable.join(", ")}`, true);
+      state.errorNodeId = first[0];
+      state.errorParamName = null;
+      state.errorContext = first[1].code.startsWith("context.");
+      state.selectedNodeId = first[0];
+      switchRightView("inspector");
+      renderNodes();
+      renderInspector();
+      setResult(`节点 ${first[0]}：${first[1].message}`, true);
       return false;
     }
 
     function loadGraph(graph) {
       const runtime = graph.runtime || {};
+      const nodeParams = graph.node_params || {};
+      const positions = graph.ui && graph.ui.positions ? graph.ui.positions : {};
       state.runtime = {
         threadPoolSize: Number.isInteger(runtime.thread_pool_size) && runtime.thread_pool_size >= 0 ? runtime.thread_pool_size : 0,
         maxActivePackets: Number.isInteger(runtime.max_active_packets) && runtime.max_active_packets >= 0 ? runtime.max_active_packets : 0
       };
-      state.nodes = graph.nodes.map(n => ({ x: 80, y: 80, params: {}, ...n }));
-      state.edges = graph.edges.map(e => ({ ...e }));
+      state.nodes = (graph.nodes || []).map((node, index) => {
+        const position = positions[node.id] || {};
+        return {
+          ...node,
+          params: { ...(node.params || {}), ...(nodeParams[node.id] || {}) },
+          x: Number.isFinite(position.x) ? position.x : Number.isFinite(node.x) ? node.x : 80 + (index % 4) * 230,
+          y: Number.isFinite(position.y) ? position.y : Number.isFinite(node.y) ? node.y : 80 + Math.floor(index / 4) * 130
+        };
+      });
+      state.edges = (graph.edges || []).map(e => ({ ...e }));
       state.selectedNodeId = state.nodes[0] ? state.nodes[0].id : null;
       state.connectionDrag = null;
       state.errorNodeId = null;
       state.errorParamName = null;
       state.errorContext = false;
+      refreshNodeIssues();
+      const firstIssueNodeId = Object.keys(state.nodeIssues)[0];
+      if (firstIssueNodeId) state.selectedNodeId = firstIssueNodeId;
+      state.preview = {
+        inputNodeId: "", inputUrl: "", inputKind: "image", inputPoster: "",
+        outputNodeId: "", outputUrl: "", outputKind: "image", outputPoster: "",
+        outputAvailable: false, version: Date.now()
+      };
       invalidateCompiledGraph();
       render();
+      refreshPreview(false);
     }
 
     function invalidateCompiledGraph() {
@@ -985,12 +1217,12 @@
         const response = await fetch(`/api/graphs/load/${encodeURIComponent(name)}`);
         if (!response.ok) throw new Error(await response.text());
         const graph = await response.json();
-        loadGraph({
-          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
-          edges: graph.edges || []
-        });
+        loadGraph(graph);
         el.jsonSaveName.value = name;
-        setResult(`已加载 ${name}。`);
+        const issueCount = Object.keys(state.nodeIssues).length;
+        setResult(issueCount
+          ? `已导入 ${name}，当前环境有 ${issueCount} 个节点需要调整。`
+          : `已导入 ${name}。`, issueCount > 0);
       } catch (err) {
         setResult(`加载失败：${err.message}`, true);
       }
@@ -1040,7 +1272,7 @@
         id: uniqueId(type),
         type,
         role: roleForType(type),
-        context: defaultContextType(desc),
+        context: "",
         params: defaultParams(desc),
         x: Math.max(40, rect.width / 2 - 94),
         y: Math.max(40, rect.height / 2 - 43)
@@ -1084,9 +1316,11 @@
         groups.get(l).push(n);
       });
       [...groups.entries()].forEach(([l, nodes]) => {
-        nodes.forEach((n, i) => {
+        let y = 70;
+        nodes.forEach(n => {
           n.x = 70 + l * 240;
-          n.y = 70 + i * 125;
+          n.y = y;
+          y += previewRoleForNode(n) ? 250 : 125;
         });
       });
       render();
@@ -1173,7 +1407,13 @@
           items.forEach(d => {
             const button = document.createElement("button");
             button.className = "palette-item";
-            button.innerHTML = `<span>${escapeHtml(d.display_name)}</span><small>${escapeHtml(d.type)}</small>`;
+            const displayName = d.display_name || d.type;
+            const fullName = displayName === d.type ? d.type : `${displayName} (${d.type})`;
+            button.title = fullName;
+            button.innerHTML = `
+              <span class="palette-item-name">${escapeHtml(displayName)}</span>
+              <small class="palette-item-type">${escapeHtml(d.type)}</small>
+            `;
             button.onclick = () => addNode(d.type);
             itemWrap.appendChild(button);
           });
@@ -1216,11 +1456,23 @@
         graphs.forEach(graph => {
           const button = document.createElement("button");
           button.className = "graph-item";
-          const available = graph.available !== false;
-          button.disabled = !available;
-          button.title = available ? "" : "当前环境未检测到 OpenCV";
-          button.innerHTML = `<span>${escapeHtml(graph.name)}</span><small>${available ? "一键导入" : "需要 OpenCV"}</small>`;
-          if (available) button.onclick = () => loadGraphFromServer(graph.name);
+          const loadable = graph.loadable !== false;
+          const compatible = graph.compatible !== false;
+          const issueCount = Number.isInteger(graph.issue_count) ? graph.issue_count : 0;
+          button.disabled = !loadable;
+          if (loadable && !compatible) button.classList.add("compatibility-warning");
+          button.title = !loadable
+            ? "图配置无法解析"
+            : compatible
+              ? "导入图配置"
+              : `可以导入；当前环境有 ${issueCount} 个节点需要调整`;
+          const status = !loadable
+            ? "配置损坏"
+            : compatible
+              ? "导入"
+              : `需调整 ${issueCount} 个节点`;
+          button.innerHTML = `<span>${escapeHtml(graph.name)}</span><small>${escapeHtml(status)}</small>`;
+          if (loadable) button.onclick = () => loadGraphFromServer(graph.name);
           itemWrap.appendChild(button);
         });
         el.graphList.appendChild(group);
@@ -1231,14 +1483,61 @@
       }
     }
 
+    function previewRoleForNode(node) {
+      if (node.id === state.preview.inputNodeId) return "input";
+      if (node.id === state.preview.outputNodeId) return "output";
+      return "";
+    }
+
+    function nodePreviewMarkup(role) {
+      if (!role) return "";
+      const label = role === "input" ? "输入示例" : "输出示例";
+      const isVideo = role === "input"
+        ? state.preview.inputKind === "video"
+        : state.preview.outputKind === "video";
+      const empty = role === "input" ? (isVideo ? "选择 MP4 文件后显示" : "选择图片目录后显示") : "运行完成后显示";
+      const media = isVideo
+        ? `<video data-preview-media controls muted preload="none" hidden></video>`
+        : `<img data-preview-media alt="${label}" hidden>`;
+      return `
+        <div class="node-preview" data-preview-role="${role}">
+          <div class="node-preview-label">${label}</div>
+          <div class="node-preview-frame">
+            ${media}
+            <span data-preview-empty class="node-preview-empty">${empty}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function resizeCanvasToNodes() {
+      const margin = 120;
+      let width = el.canvasWrap.clientWidth;
+      let height = el.canvasWrap.clientHeight;
+      el.canvas.querySelectorAll(".node").forEach(node => {
+        width = Math.max(width, node.offsetLeft + node.offsetWidth + margin);
+        height = Math.max(height, node.offsetTop + node.offsetHeight + margin);
+      });
+      el.canvas.style.width = `${Math.ceil(width)}px`;
+      el.canvas.style.height = `${Math.ceil(height)}px`;
+    }
+
     function renderNodes() {
       [...el.canvas.querySelectorAll(".node")].forEach(node => node.remove());
       state.nodes.forEach(n => {
         const desc = descriptor(n.type);
+        const displayName = desc.display_name || n.type;
+        const fullName = displayName === n.type ? n.type : `${displayName} (${n.type})`;
+        const nodeIssue = state.nodeIssues[n.id];
+        const previewRole = previewRoleForNode(n);
         const node = document.createElement("div");
         node.className = "node";
+        if (previewRole) {
+          node.classList.add("has-preview");
+          node.dataset.previewRole = previewRole;
+        }
         if (state.selectedNodeId === n.id) node.classList.add("selected");
-        if (state.errorNodeId === n.id) node.classList.add("error");
+        if (state.errorNodeId === n.id || nodeIssue) node.classList.add("error");
         node.style.left = `${n.x}px`;
         node.style.top = `${n.y}px`;
         node.dataset.nodeId = n.id;
@@ -1247,13 +1546,14 @@
         const outputs = (desc.outputs || []).map(p => portMarkup(n.id, p, "output")).join("");
         node.innerHTML = `
           <div class="node-head">
-            <div class="node-title" title="${escapeAttr(n.type)}">${escapeHtml(desc.display_name || n.type)}</div>
+            <div class="node-title" title="${escapeAttr(nodeIssue ? `${fullName} - ${nodeIssue.message}` : fullName)}">${escapeHtml(displayName)}</div>
             <div class="node-role">${escapeHtml(n.role)}</div>
           </div>
           <div class="ports">
             <div>${inputs}</div>
             <div>${outputs}</div>
           </div>
+          ${nodePreviewMarkup(previewRole)}
         `;
 
         node.querySelector(".node-head").addEventListener("mousedown", ev => startDrag(ev, n.id));
@@ -1274,6 +1574,8 @@
         });
         el.canvas.appendChild(node);
       });
+      resizeCanvasToNodes();
+      updateNodePreviews();
     }
 
     function portMarkup(nodeId, port, kind) {
@@ -1432,15 +1734,19 @@
       const contexts = compatibleContexts(desc);
       const selectedContext = node.context || defaultContextType(desc);
       const selectedAvailable = contexts.some(context => context.type === selectedContext);
+      const nodeIssue = state.nodeIssues[node.id];
+      const contextIssue = nodeIssue && nodeIssue.code.startsWith("context.");
+      const automaticContext = contexts.find(context => context.default) || contexts[0];
       const contextOptions = contexts.map(context => `
-        <option value="${escapeAttr(context.type)}" ${context.type === selectedContext ? "selected" : ""}>
+        <option value="${escapeAttr(context.type)}" ${node.context && context.type === selectedContext ? "selected" : ""}>
           ${escapeHtml(context.display_name || context.type)}${context.default ? "（默认）" : ""}
         </option>
       `).join("");
       const contextField = desc.context_contract ? `
-        <div class="field ${state.errorNodeId === node.id && state.errorContext ? "error" : ""}">
+        <div class="field ${(state.errorNodeId === node.id && state.errorContext) || contextIssue ? "error" : ""}">
           <label>Context</label>
           <select id="nodeContextInput">
+            <option value="" ${!node.context ? "selected" : ""}>自动${automaticContext ? `（${escapeHtml(automaticContext.display_name || automaticContext.type)}）` : ""}</option>
             ${!selectedAvailable && selectedContext ? `<option value="${escapeAttr(selectedContext)}" selected>${escapeHtml(selectedContext)}（当前不可用）</option>` : ""}
             ${contextOptions || `<option value="">没有可用实现</option>`}
           </select>
@@ -1462,9 +1768,14 @@
       }).join("");
 
       el.inspector.innerHTML = `
+        ${nodeIssue ? `<div class="node-issue">${escapeHtml(nodeIssue.message)}</div>` : ""}
         <div class="field">
           <label>节点 ID</label>
           <input id="nodeIdInput" value="${escapeAttr(node.id)}">
+        </div>
+        <div class="field">
+          <label>名称</label>
+          <input value="${escapeAttr(desc.display_name || node.type)}" title="${escapeAttr(desc.display_name || node.type)}" readonly>
         </div>
         <div class="field">
           <label>类型</label>
@@ -1503,6 +1814,10 @@
           state.errorParamName = null;
           invalidateCompiledGraph();
           syncJson();
+          if ((input.dataset.param === "directory" || input.dataset.param === "path") &&
+              previewRoleForNode(node)) {
+            refreshPreview(false);
+          }
         };
       });
       el.inspector.querySelectorAll("[data-remove-edge]").forEach(button => {
@@ -1603,10 +1918,7 @@
     function applyJson() {
       try {
         const graph = JSON.parse(el.jsonText.value);
-        loadGraph({
-          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
-          edges: graph.edges || []
-        });
+        loadGraph(graph);
         setResult("JSON 已应用。");
       } catch (err) {
         setResult(`JSON 解析失败：${err.message}`, true);
@@ -1718,6 +2030,8 @@
         graphId = compiled.graph_id;
       }
 
+      // 预览请求只读取示例文件，不参与图运行和数据包调度。
+      await refreshPreview(false);
       setResult(`正在运行 ${graphId}...`);
       const response = await fetch(`/api/pipeline/run/${encodeURIComponent(graphId)}`, {
         method: "POST",
@@ -1732,6 +2046,7 @@
         state.latestProfilerSnapshot = data.profiler_snapshot;
         updateProfilerButton();
       }
+      if (data.ok) await refreshPreview(true);
       setResult(JSON.stringify(data, null, 2), !data.ok);
     }
 
@@ -1770,7 +2085,24 @@
       ev.preventDefault();
     }
 
+    el.canvas.addEventListener("mousedown", ev => {
+      if (ev.button !== 0 || ev.target !== el.canvas) return;
+      state.canvasPanning = {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        scrollLeft: el.canvasWrap.scrollLeft,
+        scrollTop: el.canvasWrap.scrollTop
+      };
+      el.canvasWrap.classList.add("panning");
+      ev.preventDefault();
+    });
+
     window.addEventListener("mousemove", ev => {
+      if (state.canvasPanning) {
+        el.canvasWrap.scrollLeft = state.canvasPanning.scrollLeft - (ev.clientX - state.canvasPanning.startX);
+        el.canvasWrap.scrollTop = state.canvasPanning.scrollTop - (ev.clientY - state.canvasPanning.startY);
+        return;
+      }
       if (state.connectionDrag) {
         const point = canvasPoint(ev);
         state.connectionDrag.x = point.x;
@@ -1787,11 +2119,16 @@
           domNode.style.left = `${node.x}px`;
           domNode.style.top = `${node.y}px`;
         }
+        resizeCanvasToNodes();
         renderEdges();
       }
     });
 
     window.addEventListener("mouseup", ev => {
+      if (state.canvasPanning) {
+        state.canvasPanning = null;
+        el.canvasWrap.classList.remove("panning");
+      }
       if (state.connectionDrag) {
         const target = document.elementFromPoint(ev.clientX, ev.clientY);
         const port = target ? target.closest(".port.input") : null;
@@ -1802,7 +2139,10 @@
       }
       state.dragging = null;
     });
-    window.addEventListener("resize", renderEdges);
+    window.addEventListener("resize", () => {
+      resizeCanvasToNodes();
+      renderEdges();
+    });
     window.addEventListener("keydown", ev => {
       if (ev.key !== "Delete" && ev.key !== "Backspace") return;
       const target = ev.target;
@@ -1820,6 +2160,7 @@
     }
 
     function render() {
+      refreshNodeIssues();
       renderSideSections();
       renderPalette();
       renderGraphList();
@@ -1829,8 +2170,11 @@
       syncJson();
       updateProfilerButton();
       updateProfilingToggle();
-      const opencvStatus = state.capabilities.opencv ? "OpenCV 可用" : "OpenCV 不可用";
-      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线，${opencvStatus}${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
+      const capabilities = Object.entries(state.capabilities)
+        .filter(([id, available]) => id !== "profiling" && available === true)
+        .map(([id]) => `${state.capabilityLabels[id] || id} 可用`);
+      const capabilityText = capabilities.length ? `，${capabilities.join("，")}` : "";
+      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线${capabilityText}${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
     }
 
     function escapeHtml(value) {
@@ -1865,21 +2209,32 @@
     };
     el.filter.oninput = renderPalette;
 
+    async function fetchJson(path) {
+      const response = await fetch(path);
+      if (!response.ok) throw new Error(`${path} 返回 HTTP ${response.status}`);
+      return response.json();
+    }
+
     Promise.all([
-      fetch("/api/nodes").then(r => r.json()),
-      fetch("/api/contexts").then(r => r.json()),
-      fetch("/api/health").then(r => r.json())
+      fetchJson("/api/nodes"),
+      fetchJson("/api/contexts").catch(() => ({ contexts: [] })),
+      fetchJson("/api/health").catch(() => ({ capabilities: {}, profiler: {} }))
     ])
-      .then(([nodeData, contextData, healthData]) => {
+      .then(async ([nodeData, contextData, healthData]) => {
         state.descriptors = nodeData.nodes || [];
         state.contexts = contextData.contexts || [];
-        state.capabilities = { opencv: false, profiling: false, ...(healthData.capabilities || {}) };
+        state.capabilities = { profiling: false, ...(healthData.capabilities || {}) };
+        state.capabilityLabels = healthData.capability_labels || {};
         state.profilingEnabled = healthData.profiler && healthData.profiler.enabled === true;
-        const hasImage = state.capabilities.opencv && state.descriptors.some(d => d.type === "image.Input");
-        loadGraph(hasImage ? imageDemo : exampleDemo);
-        refreshGraphList();
+        await refreshGraphList();
+        const requestedGraph = new URLSearchParams(window.location.search).get("graph");
+        const compatibleGraph = state.graphs.find(graph => graph.loadable !== false && graph.compatible !== false);
+        const loadableGraph = state.graphs.find(graph => graph.loadable !== false);
+        const defaultGraph = requestedGraph || compatibleGraph?.name || loadableGraph?.name;
+        if (defaultGraph) await loadGraphFromServer(defaultGraph);
+        else render();
         refreshLatestProfiler();
-        setResult(hasImage ? "就绪。OpenCV 图像节点可用。" : "就绪。未检测到 OpenCV，图像节点不可用。");
+        setResult("就绪。");
       })
       .catch(err => {
         el.status.textContent = "API 不可用";

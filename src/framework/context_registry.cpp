@@ -84,6 +84,17 @@ void ContextRegistry::registerContext(ContextDescriptor descriptor, Factory fact
     }
 }
 
+void ContextRegistry::registerContext(ContextDescriptor descriptor, LegacyFactory factory)
+{
+    if (!factory)
+    {
+        throw std::runtime_error("Cannot register Context with an empty legacy factory");
+    }
+    registerContext(std::move(descriptor), [factory = std::move(factory)](const NodeParams &) {
+        return factory();
+    });
+}
+
 bool ContextRegistry::contains(const std::string &type) const
 {
     return entries_.find(type) != entries_.end();
@@ -127,23 +138,45 @@ std::vector<ContextDescriptor> ContextRegistry::listDescriptors() const
     return descriptors;
 }
 
-std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(const std::vector<std::string> &requiredTypes) const
+std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(
+    const std::vector<std::string> &requiredResourceKeys,
+    const std::unordered_map<std::string, NodeParams> &contextParams,
+    const std::unordered_map<std::string, std::string> &contextTypesByResourceKey) const
 {
     auto pool = std::make_shared<ResourcePool>();
     std::unordered_set<std::string> created;
 
-    for (const auto &type : requiredTypes)
+    for (const auto &resourceKey : requiredResourceKeys)
     {
-        if (!created.emplace(type).second)
+        if (!created.emplace(resourceKey).second)
         {
             continue;
         }
-        const auto it = entries_.find(type);
+        const auto typeIt = contextTypesByResourceKey.find(resourceKey);
+        std::string type = typeIt == contextTypesByResourceKey.end() ? resourceKey : typeIt->second;
+        auto it = entries_.find(type);
+        if (it == entries_.end() && typeIt == contextTypesByResourceKey.end())
+        {
+            // 兼容旧运行封装：未传资源键映射时，从编译器生成的 "type@node" 键恢复实现类型。
+            size_t bestMatchLength = 0;
+            for (auto candidate = entries_.begin(); candidate != entries_.end(); ++candidate)
+            {
+                const std::string prefix = candidate->first + "@";
+                if (resourceKey.rfind(prefix, 0) == 0 && candidate->first.size() > bestMatchLength)
+                {
+                    bestMatchLength = candidate->first.size();
+                    type = candidate->first;
+                    it = candidate;
+                }
+            }
+        }
         if (it == entries_.end())
         {
             throw std::runtime_error("Cannot create unregistered Context type '" + type + "'");
         }
-        auto instances = it->second.factory();
+        const auto paramsIt = contextParams.find(resourceKey);
+        const NodeParams params = paramsIt == contextParams.end() ? NodeParams{} : paramsIt->second;
+        auto instances = it->second.factory(params);
         if (instances.empty())
         {
             throw std::runtime_error("Context factory '" + type + "' returned no instances");
@@ -154,7 +187,7 @@ std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(const std::vec
         {
             throw std::runtime_error("Context factory '" + type + "' returned a null instance");
         }
-        pool->registerResourceType(type, std::move(instances), it->second.descriptor.acquireTimeout);
+        pool->registerResourceType(resourceKey, std::move(instances), it->second.descriptor.acquireTimeout);
     }
     return pool;
 }

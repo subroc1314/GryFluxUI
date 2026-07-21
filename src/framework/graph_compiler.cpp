@@ -633,20 +633,44 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     SlotCounts slotCounts;
     SlotMap outputSlots;
     BuildContextMap buildContexts;
-    ResolvedContextMap resolvedContexts;
+    ResolvedContextMap resolvedContextResources;
     std::vector<std::string> requiredContextTypes;
-    std::unordered_set<std::string> requiredContextSet;
+    std::unordered_map<std::string, NodeParams> contextParams;
+    std::unordered_map<std::string, std::string> contextTypesByResourceKey;
 
     for (const auto &node : config.nodes)
     {
         const auto &desc = registry_.descriptor(node.type);
+        const auto effectiveParams = effectiveNodeParams(node, desc);
         const auto contextType = resolveNodeContext(node, desc, contextRegistry_);
-        resolvedContexts.emplace(node.id, contextType);
-        buildContexts.emplace(node.id, NodeBuildContext(effectiveNodeParams(node, desc), contextType));
-        if (!contextType.empty() && requiredContextSet.emplace(contextType).second)
+        buildContexts.emplace(node.id, NodeBuildContext(effectiveParams, contextType));
+        std::string resourceKey;
+        if (!contextType.empty())
         {
-            requiredContextTypes.push_back(contextType);
+            auto existing = std::find_if(requiredContextTypes.begin(), requiredContextTypes.end(),
+                                         [&](const std::string &key) {
+                                             return contextTypesByResourceKey.at(key) == contextType &&
+                                                    contextParams.at(key) == effectiveParams;
+                                         });
+            if (existing != requiredContextTypes.end())
+            {
+                resourceKey = *existing;
+            }
+            else
+            {
+                resourceKey = contextTypesByResourceKey.find(contextType) == contextTypesByResourceKey.end()
+                                  ? contextType
+                                  : contextType + "@" + node.id;
+                while (contextTypesByResourceKey.find(resourceKey) != contextTypesByResourceKey.end())
+                {
+                    resourceKey.push_back('@');
+                }
+                requiredContextTypes.push_back(resourceKey);
+                contextParams.emplace(resourceKey, effectiveParams);
+                contextTypesByResourceKey.emplace(resourceKey, contextType);
+            }
         }
+        resolvedContextResources.emplace(node.id, std::move(resourceKey));
         for (const auto &output : desc.outputs)
         {
             if (output.type == PortType::Any)
@@ -715,7 +739,7 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
             {
                 builder->addTask(node.id,
                                  std::move(nodeImpl),
-                                 resolvedContexts.at(node.id),
+                                 resolvedContextResources.at(node.id),
                                  predecessorIds(node.id, incoming));
             }
         }
@@ -726,6 +750,9 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     compiled.slotCounts = slotCounts;
     compiled.topologicalNodeIds = topoOrder;
     compiled.requiredContextTypes = std::move(requiredContextTypes);
+    compiled.contextParams = std::move(contextParams);
+    compiled.contextTypesByResourceKey = std::move(contextTypesByResourceKey);
+    compiled.config = config;
     compiled.runtime = config.runtime;
     return compiled;
 }

@@ -3,7 +3,7 @@
  * Copyright (c) 2026 subroc1314. See project LICENSE.
  *************************************************************************************************************************/
 
-#include "register_example_nodes.h"
+#include "register_nodes.h"
 #include "nodes/custom_nodes.h"
 #include <cstdint>
 #include <memory>

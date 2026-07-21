@@ -3,7 +3,7 @@
  * Copyright (c) 2026 subroc1314. See project LICENSE.
  *************************************************************************************************************************/
 
-#include "image/image_example_nodes.h"
+#include "image_example_nodes.h"
 
 #include "framework/opencv/image_filter_node.h"
 #include "framework/slot_packet.h"
