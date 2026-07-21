@@ -3,23 +3,41 @@
     "thread_pool_size": 0,
     "max_active_packets": 0
   },
+  "node_params": {
+    "input": {
+      "width": 16,
+      "height": 16
+    },
+    "add_const": {
+      "delta": 10
+    },
+    "custom_blur": {
+      "kernel_size": 3
+    },
+    "output": {
+      "validate_expected": true,
+      "delta_before_invert": 10
+    }
+  },
+  "ui": {
+    "positions": {
+      "input": { "x": 80, "y": 100 },
+      "add_const": { "x": 320, "y": 100 },
+      "custom_blur": { "x": 560, "y": 100 },
+      "invert": { "x": 800, "y": 100 },
+      "output": { "x": 1040, "y": 100 }
+    }
+  },
   "nodes": [
     {
       "id": "input",
       "type": "image.Input",
-      "role": "input",
-      "params": {
-        "width": 16,
-        "height": 16
-      }
+      "role": "input"
     },
     {
       "id": "add_const",
       "type": "image.AddConst",
-      "role": "task",
-      "params": {
-        "delta": 10
-      }
+      "role": "task"
     },
     {
       "id": "invert",
@@ -29,19 +47,12 @@
     {
       "id": "custom_blur",
       "type": "custom.Blur",
-      "role": "task",
-      "params": {
-        "kernel_size": 3
-      }
+      "role": "task"
     },
     {
       "id": "output",
       "type": "image.Output",
-      "role": "output",
-      "params": {
-        "validate_expected": true,
-        "delta_before_invert": 10
-      }
+      "role": "output"
     }
   ],
   "edges": [

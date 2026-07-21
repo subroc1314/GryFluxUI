@@ -27,9 +27,4 @@ SlotPipelineRunResult runSlotPipelineFromCompiled(const GryFlux::NodeRegistry &r
                                                   const GryFlux::CompiledGraph &compiled,
                                                   size_t packetCount = 64);
 
-SlotPipelineRunResult runSlotPipelineFromJson(const GryFlux::NodeRegistry &registry,
-                                              const GryFlux::ContextRegistry &contextRegistry,
-                                              const std::string &graphJson,
-                                              size_t packetCount = 64);
-
 std::string slotPipelineRunResultToJson(const SlotPipelineRunResult &result);

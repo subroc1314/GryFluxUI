@@ -84,6 +84,17 @@ void ContextRegistry::registerContext(ContextDescriptor descriptor, Factory fact
     }
 }
 
+void ContextRegistry::registerContext(ContextDescriptor descriptor, LegacyFactory factory)
+{
+    if (!factory)
+    {
+        throw std::runtime_error("Cannot register Context with an empty legacy factory");
+    }
+    registerContext(std::move(descriptor), [factory = std::move(factory)](const NodeParams &) {
+        return factory();
+    });
+}
+
 bool ContextRegistry::contains(const std::string &type) const
 {
     return entries_.find(type) != entries_.end();
@@ -127,7 +138,9 @@ std::vector<ContextDescriptor> ContextRegistry::listDescriptors() const
     return descriptors;
 }
 
-std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(const std::vector<std::string> &requiredTypes) const
+std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(
+    const std::vector<std::string> &requiredTypes,
+    const std::unordered_map<std::string, NodeParams> &contextParams) const
 {
     auto pool = std::make_shared<ResourcePool>();
     std::unordered_set<std::string> created;
@@ -143,7 +156,9 @@ std::shared_ptr<ResourcePool> ContextRegistry::createResourcePool(const std::vec
         {
             throw std::runtime_error("Cannot create unregistered Context type '" + type + "'");
         }
-        auto instances = it->second.factory();
+        const auto paramsIt = contextParams.find(type);
+        const NodeParams params = paramsIt == contextParams.end() ? NodeParams{} : paramsIt->second;
+        auto instances = it->second.factory(params);
         if (instances.empty())
         {
             throw std::runtime_error("Context factory '" + type + "' returned no instances");

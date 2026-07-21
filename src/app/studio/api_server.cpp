@@ -4,6 +4,9 @@
  *
  * 为界面集成提供轻量控制面网络接口：
  * - GET  /api/health
+ * - GET  /api/preview/file/<path>
+ * - GET  /api/preview/frame/<path>
+ * - POST /api/preview/resolve
  * - GET  /api/nodes
  * - GET  /api/contexts
  * - GET  /api/graphs
@@ -36,6 +39,16 @@
 #ifdef GRYFLUX_HAS_OPENCV
 #include "image/custom_image_nodes.h"
 #include "image/image_example_nodes.h"
+#include "register_capability_nodes.h"
+#include "runtime/vision_pipeline_runtime.h"
+#endif
+#if GRYFLUX_HAS_RKNN
+#include "inference/rknn/register_rknn_context.h"
+#include "inference/rknn/register_rknn_node.h"
+#endif
+#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/videoio.hpp>
 #endif
 
 #include <algorithm>
@@ -74,6 +87,11 @@ namespace
 constexpr bool kOpenCvAvailable = true;
 #else
 constexpr bool kOpenCvAvailable = false;
+#endif
+#if GRYFLUX_HAS_RKNN
+constexpr bool kRknnAvailable = true;
+#else
+constexpr bool kRknnAvailable = false;
 #endif
 #ifndef GRYFLUX_ENABLE_UI
 #define GRYFLUX_ENABLE_UI 1
@@ -371,6 +389,221 @@ std::string readTextFile(const std::string &path)
     return buffer.str();
 }
 
+std::string readBinaryFile(const std::filesystem::path &path)
+{
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+    {
+        throw std::runtime_error("Failed to open preview file '" + path.string() + "'");
+    }
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    return buffer.str();
+}
+
+bool isPreviewImage(const std::filesystem::path &path)
+{
+    auto extension = lower(path.extension().string());
+    return extension == ".jpg" || extension == ".jpeg" || extension == ".png" || extension == ".bmp";
+}
+
+bool isPreviewVideo(const std::filesystem::path &path)
+{
+    return lower(path.extension().string()) == ".mp4";
+}
+
+std::string previewContentType(const std::filesystem::path &path)
+{
+    const auto extension = lower(path.extension().string());
+    if (extension == ".png") return "image/png";
+    if (extension == ".bmp") return "image/bmp";
+    if (extension == ".mp4") return "video/mp4";
+    return "image/jpeg";
+}
+
+std::string percentEncode(const std::string &value)
+{
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::ostringstream encoded;
+    for (const unsigned char ch : value)
+    {
+        if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
+            (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '~')
+        {
+            encoded << static_cast<char>(ch);
+        }
+        else
+        {
+            encoded << '%' << hex[ch >> 4] << hex[ch & 0x0F];
+        }
+    }
+    return encoded.str();
+}
+
+std::filesystem::path previewPathFromUrl(const std::string &rawPath)
+{
+    const auto requested = std::filesystem::path(urlDecode(rawPath));
+    const auto root = std::filesystem::weakly_canonical(std::filesystem::current_path());
+    const auto candidate = std::filesystem::weakly_canonical(
+        requested.is_absolute() ? requested : root / requested);
+    const auto rootText = root.generic_string();
+    const auto candidateText = candidate.generic_string();
+    if (candidateText != rootText && candidateText.rfind(rootText + "/", 0) != 0)
+    {
+        throw std::runtime_error("Preview file must be inside the project directory");
+    }
+    if (!std::filesystem::is_regular_file(candidate) ||
+        (!isPreviewImage(candidate) && !isPreviewVideo(candidate)))
+    {
+        throw std::runtime_error("Preview image does not exist: " + requested.string());
+    }
+    return candidate;
+}
+
+void sendPreviewFile(int clientFd, const std::string &rawPath)
+{
+    const auto path = previewPathFromUrl(rawPath);
+    sendResponse(clientFd, 200, "OK", readBinaryFile(path), previewContentType(path));
+}
+
+#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+void sendPreviewFrame(int clientFd, const std::string &rawPath)
+{
+    const auto path = previewPathFromUrl(rawPath);
+    if (!isPreviewVideo(path))
+    {
+        throw std::runtime_error("预览首帧接口只支持 MP4 文件");
+    }
+    cv::VideoCapture capture(path.string());
+    cv::Mat frame;
+    if (!capture.isOpened())
+    {
+        throw std::runtime_error("无法打开预览视频: " + path.string());
+    }
+    capture >> frame;
+    if (frame.empty())
+    {
+        throw std::runtime_error("无法读取视频首帧: " + path.string());
+    }
+    std::vector<std::uint8_t> encoded;
+    if (!cv::imencode(".jpg", frame, encoded))
+    {
+        throw std::runtime_error("无法编码视频首帧: " + path.string());
+    }
+    sendResponse(clientFd,
+                 200,
+                 "OK",
+                 std::string(reinterpret_cast<const char *>(encoded.data()), encoded.size()),
+                 "image/jpeg");
+}
+#endif
+
+std::string previewUrl(const std::filesystem::path &path)
+{
+    return "/api/preview/file/" + percentEncode(path.generic_string());
+}
+
+std::string previewFrameUrl(const std::filesystem::path &path)
+{
+    return "/api/preview/frame/" + percentEncode(path.generic_string());
+}
+
+std::filesystem::path firstImageInDirectory(const std::filesystem::path &directory)
+{
+    if (!std::filesystem::is_directory(directory))
+    {
+        return {};
+    }
+    std::vector<std::filesystem::path> images;
+    for (const auto &entry : std::filesystem::directory_iterator(directory))
+    {
+        if (entry.is_regular_file() && isPreviewImage(entry.path()))
+        {
+            images.push_back(entry.path());
+        }
+    }
+    std::sort(images.begin(), images.end());
+    return images.empty() ? std::filesystem::path{} : images.front();
+}
+
+std::string previewInfoJson(const std::string &body)
+{
+    const auto config = GryFlux::GraphConfigLoader::loadJsonString(body);
+    const GryFlux::ConfigNode *input = nullptr;
+    const GryFlux::ConfigNode *output = nullptr;
+    for (const auto &node : config.nodes)
+    {
+        if (node.role == GryFlux::ConfigNodeRole::Input) input = &node;
+        if (node.role == GryFlux::ConfigNodeRole::Output) output = &node;
+    }
+
+    std::ostringstream result;
+    result << "{\"ok\": true, \"supported\": false, \"input\": null, \"output\": null}";
+    if (!input || !output ||
+        (input->type != "source.ImageDirectory.Input" && input->type != "source.VideoFile.Input"))
+    {
+        return result.str();
+    }
+
+    const bool videoPreview = input->type == "source.VideoFile.Input";
+    const auto inputPath = videoPreview
+                               ? std::filesystem::path(input->params.getOr<std::string>(
+                                     "path", "data/deepsort_dataset/crossroad.mp4"))
+                               : firstImageInDirectory(input->params.getOr<std::string>(
+                                     "directory", "data/dataset"));
+    if (inputPath.empty() || !std::filesystem::is_regular_file(inputPath))
+    {
+        return "{\"ok\": true, \"supported\": true, \"input\": null, \"output\": null}";
+    }
+
+    const auto stem = inputPath.stem().string();
+    std::filesystem::path outputPath;
+    if (output->type == "output.DetectionDirectory.Output")
+    {
+        const auto outputDirectory = output->params.getOr<std::string>("directory", "output");
+        outputPath = std::filesystem::path(outputDirectory) / "images" / (stem + ".jpg");
+    }
+    else if (output->type == "output.SegmentationDirectory.Output")
+    {
+        const auto outputDirectory = output->params.getOr<std::string>("directory", "output");
+        outputPath = std::filesystem::path(outputDirectory) / "overlay" / (stem + ".jpg");
+    }
+    else if (output->type == "output.DeepSORTVideo.Output")
+    {
+        outputPath = output->params.getOr<std::string>("path", "output/yolox_deepsort.mp4");
+    }
+
+    result.str("");
+    result.clear();
+    result << "{\"ok\": true, \"supported\": true, \"input\": {\"name\": \""
+           << jsonEscape(inputPath.filename().string()) << "\", \"url\": \""
+           << jsonEscape(previewUrl(inputPath)) << "\", \"kind\": \""
+           << (videoPreview ? "video" : "image");
+    if (videoPreview)
+    {
+        result << "\", \"poster_url\": \"" << jsonEscape(previewFrameUrl(inputPath));
+    }
+    result << "\"}, \"output\": ";
+    if (outputPath.empty())
+    {
+        result << "null";
+    }
+    else
+    {
+        result << "{\"name\": \"" << jsonEscape(outputPath.filename().string())
+               << "\", \"url\": \"" << jsonEscape(previewUrl(outputPath))
+               << "\", \"kind\": \"" << (isPreviewVideo(outputPath) ? "video" : "image");
+        if (isPreviewVideo(outputPath))
+        {
+            result << "\", \"poster_url\": \"" << jsonEscape(previewFrameUrl(outputPath));
+        }
+        result << "\", \"available\": "
+               << (std::filesystem::is_regular_file(outputPath) ? "true" : "false") << "}";
+    }
+    result << "}";
+    return result.str();
+}
+
 void writeTextFile(const std::string &path, const std::string &content)
 {
     std::ofstream output(path, std::ios::trunc);
@@ -469,26 +702,18 @@ void appendGraphListEntry(std::ostringstream &out,
     if (!requiredCapability.empty())
     {
         out << ", \"requires\": \"" << jsonEscape(requiredCapability) << "\"";
+    }
+    if (!requiredCapability.empty() || !available)
+    {
         out << ", \"available\": " << (available ? "true" : "false");
     }
     out << "}";
 }
 
-void appendGraphListEntries(std::ostringstream &out,
-                            bool &first,
-                            const std::string &source,
-                            const std::vector<std::string> &names)
-{
-    for (const auto &name : names)
-    {
-        appendGraphListEntry(out, first, source, name);
-    }
-}
-
-std::vector<std::string> listSavedGraphs()
+std::vector<std::string> listGraphFiles(const std::string &directory)
 {
     std::vector<std::string> names;
-    DIR *dir = opendir(kSavedGraphDir);
+    DIR *dir = opendir(directory.c_str());
     if (!dir)
     {
         return names;
@@ -513,14 +738,78 @@ std::vector<std::string> listSavedGraphs()
     return names;
 }
 
-std::string listGraphsJson()
+std::string requiredGraphCapability(const GryFlux::GraphConfig &config)
+{
+    for (const auto &node : config.nodes)
+    {
+        if (node.type == "inference.RKNN") return "rknn";
+    }
+    for (const auto &node : config.nodes)
+    {
+        if (node.type.rfind("image.", 0) == 0 || node.type.rfind("custom.", 0) == 0 ||
+            node.type.rfind("source.", 0) == 0 || node.type.rfind("preprocess.", 0) == 0 ||
+            node.type.rfind("postprocess.", 0) == 0 || node.type.rfind("output.", 0) == 0)
+        {
+            return "opencv";
+        }
+    }
+    return {};
+}
+
+void appendConfiguredGraph(std::ostringstream &out,
+                           bool &first,
+                           const ApiRuntimeHandlers &runtime,
+                           const std::string &source,
+                           const std::string &name,
+                           const std::string &path)
+{
+    std::string capability;
+    bool available = false;
+    try
+    {
+        const auto config = GryFlux::GraphConfigLoader::loadJsonFile(path);
+        capability = requiredGraphCapability(config);
+        available = true;
+        for (const auto &node : config.nodes)
+        {
+            if (!runtime.registry->contains(node.type))
+            {
+                available = false;
+                break;
+            }
+            const auto &descriptor = runtime.registry->descriptor(node.type);
+            if (descriptor.contextContract.empty()) continue;
+
+            const auto contextType = node.contextType.empty()
+                                         ? runtime.contextRegistry->defaultForContract(descriptor.contextContract)
+                                         : node.contextType;
+            if (contextType.empty() || !runtime.contextRegistry->contains(contextType) ||
+                runtime.contextRegistry->descriptor(contextType).contract != descriptor.contextContract)
+            {
+                available = false;
+                break;
+            }
+        }
+    }
+    catch (const std::exception &)
+    {
+    }
+    appendGraphListEntry(out, first, source, name, capability, available);
+}
+
+std::string listGraphsJson(const ApiRuntimeHandlers &runtime)
 {
     std::ostringstream out;
     out << "{\"graphs\": [";
     bool first = true;
-    appendGraphListEntry(out, first, "example", "example_graph");
-    appendGraphListEntry(out, first, "example", "image_graph", "opencv", kOpenCvAvailable);
-    appendGraphListEntries(out, first, "saved", listSavedGraphs());
+    for (const auto &name : listGraphFiles(kExampleGraphDir))
+    {
+        appendConfiguredGraph(out, first, runtime, "example", name, exampleGraphPath(name));
+    }
+    for (const auto &name : listGraphFiles(kSavedGraphDir))
+    {
+        appendConfiguredGraph(out, first, runtime, "saved", name, savedGraphPath(name));
+    }
     out << "]}";
     return out.str();
 }
@@ -1159,6 +1448,14 @@ std::string runCompiledPipelineJson(const GryFlux::NodeRegistry &registry,
     GryFlux::Profiling::reset();
     std::string resultJson;
 
+#ifdef GRYFLUX_HAS_OPENCV
+    if (GryFluxVision::isVisionGraph(compiled))
+    {
+        resultJson = GryFluxVision::runResultToJson(
+            GryFluxVision::runFromCompiled(registry, contextRegistry, compiled, packetCount));
+    }
+    else
+#endif
     if (hasTypedSlots(compiled.slotCounts))
     {
         resultJson = slotPipelineRunResultToJson(
@@ -1310,8 +1607,59 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
                          std::string("{\"ok\": true, \"capabilities\": {\"opencv\": ") +
                              (kOpenCvAvailable ? "true" : "false") + ", \"profiling\": " +
                              (kProfilingAvailable ? "true" : "false") +
+                             ", \"rknn\": " + (kRknnAvailable ? "true" : "false") +
                              "}, \"profiler\": {\"enabled\": " +
                              (GryFlux::Profiling::isEnabled() ? "true" : "false") + "}}");
+        }
+        else if (request.method == "GET" && request.path.rfind("/api/preview/file/", 0) == 0)
+        {
+            try
+            {
+                sendPreviewFile(clientFd,
+                                request.path.substr(std::string("/api/preview/file/").size()));
+            }
+            catch (const std::exception &e)
+            {
+                sendResponse(clientFd,
+                             404,
+                             "Not Found",
+                             "{\"ok\": false, \"error\": \"" + jsonEscape(e.what()) + "\"}");
+            }
+        }
+#if defined(GRYFLUX_HAS_TRACKING) && GRYFLUX_HAS_TRACKING
+        else if (request.method == "GET" && request.path.rfind("/api/preview/frame/", 0) == 0)
+        {
+            try
+            {
+                sendPreviewFrame(clientFd,
+                                 request.path.substr(std::string("/api/preview/frame/").size()));
+            }
+            catch (const std::exception &e)
+            {
+                sendResponse(clientFd,
+                             404,
+                             "Not Found",
+                             "{\"ok\": false, \"error\": \"" + jsonEscape(e.what()) + "\"}");
+            }
+        }
+#endif
+        else if (request.method == "POST" && request.path == "/api/preview/resolve")
+        {
+            try
+            {
+                sendResponse(clientFd, 200, "OK", previewInfoJson(request.body));
+            }
+            catch (const GryFlux::GraphConfigException &e)
+            {
+                sendResponse(clientFd, 400, "Bad Request", graphConfigErrorToJson(e));
+            }
+            catch (const std::exception &e)
+            {
+                sendResponse(clientFd,
+                             400,
+                             "Bad Request",
+                             "{\"ok\": false, \"error\": \"" + jsonEscape(e.what()) + "\"}");
+            }
         }
         else if (request.method == "GET" &&
                  (request.path == "/profiler" || request.path == "/profiler/" ||
@@ -1368,7 +1716,7 @@ void handleClient(int clientFd, ApiRuntimeHandlers &runtime)
         }
         else if (request.method == "GET" && request.path == "/api/graphs")
         {
-            sendResponse(clientFd, 200, "OK", listGraphsJson());
+            sendResponse(clientFd, 200, "OK", listGraphsJson(runtime));
         }
         else if (request.method == "GET" && request.path == "/api/graphs/compiled")
         {
@@ -1819,6 +2167,11 @@ int main(int argc, char **argv)
 #ifdef GRYFLUX_HAS_OPENCV
     registerImageExampleNodes(registry);
     registerCustomImageNodes(registry);
+    registerCapabilityNodes(registry);
+#endif
+#if GRYFLUX_HAS_RKNN
+    registerRknnInferenceNode(registry);
+    registerRknnInferenceContext(contextRegistry);
 #endif
 
     if (!options.graphPath.empty())

@@ -312,7 +312,8 @@
 
     .canvas-wrap {
       position: relative;
-      overflow: hidden;
+      overflow: auto;
+      cursor: grab;
       background:
         linear-gradient(#edf0f4 1px, transparent 1px),
         linear-gradient(90deg, #edf0f4 1px, transparent 1px);
@@ -323,6 +324,14 @@
       position: relative;
       width: 100%;
       height: 100%;
+      min-width: 100%;
+      min-height: 100%;
+      cursor: inherit;
+    }
+
+    .canvas-wrap.panning {
+      cursor: grabbing;
+      user-select: none;
     }
 
     svg.edges {
@@ -455,6 +464,49 @@
       display: grid;
       grid-template-rows: minmax(0, 1fr) auto;
       min-width: 0;
+    }
+
+    .node.has-preview {
+      min-height: 214px;
+    }
+
+    .node-preview {
+      border-top: 1px solid var(--line);
+      padding: 7px 8px 8px;
+    }
+
+    .node-preview-label {
+      color: var(--muted);
+      font-size: 10px;
+      margin-bottom: 5px;
+    }
+
+    .node-preview-frame {
+      height: 132px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: #f7f8fa;
+    }
+
+    .node-preview-frame img,
+    .node-preview-frame video {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #111;
+    }
+
+    .node-preview-empty {
+      padding: 8px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+      line-height: 1.35;
     }
 
     .right-view {
@@ -746,6 +798,7 @@
       errorContext: false,
       rightView: "inspector",
       dragging: null,
+      canvasPanning: null,
       graphs: [],
       openSideSections: {},
       openNodeGroups: {},
@@ -755,7 +808,17 @@
       profilingBusy: false,
       latestProfilerSnapshot: null,
       runtime: { threadPoolSize: 0, maxActivePackets: 0 },
-      compiledGraphId: ""
+      compiledGraphId: "",
+      preview: {
+        inputUrl: "",
+        inputKind: "image",
+        inputPoster: "",
+        outputUrl: "",
+        outputKind: "image",
+        outputPoster: "",
+        outputAvailable: false,
+        version: 0
+      }
     };
 
     const el = {
@@ -768,6 +831,7 @@
       nodeLibraryCount: document.getElementById("nodeLibraryCount"),
       graphConfigCount: document.getElementById("graphConfigCount"),
       filter: document.getElementById("filter"),
+      canvasWrap: document.querySelector(".canvas-wrap"),
       canvas: document.getElementById("canvas"),
       edges: document.getElementById("edges"),
       inspectorView: document.getElementById("inspectorView"),
@@ -782,54 +846,6 @@
       profilingEnabled: document.getElementById("profilingEnabled"),
       threadPoolSize: document.getElementById("threadPoolSize"),
       maxActivePackets: document.getElementById("maxActivePackets")
-    };
-
-    // 内置示例提供快速图模板，不改动用户保存的配置。
-    const imageDemo = {
-      nodes: [
-        { id: "input", type: "image.Input", role: "input", params: { width: 16, height: 16 }, x: 80, y: 100 },
-        { id: "add_const", type: "image.AddConst", role: "task", params: { delta: 10 }, x: 320, y: 100 },
-        { id: "custom_blur", type: "custom.Blur", role: "task", params: { kernel_size: 3 }, x: 560, y: 100 },
-        { id: "invert", type: "image.Invert", role: "task", params: {}, x: 800, y: 100 },
-        { id: "output", type: "image.Output", role: "output", params: { validate_expected: true, delta_before_invert: 10 }, x: 1040, y: 100 }
-      ],
-      edges: [
-        { from: "input", from_port: "image", to: "add_const", to_port: "image" },
-        { from: "add_const", from_port: "image", to: "custom_blur", to_port: "image" },
-        { from: "custom_blur", from_port: "image", to: "invert", to_port: "image" },
-        { from: "invert", from_port: "image", to: "output", to_port: "image" }
-      ]
-    };
-
-    const exampleDemo = {
-      nodes: [
-        { id: "input", type: "example.Input", role: "input", params: { delay_ms: 2 }, x: 80, y: 150 },
-        { id: "b_mul", type: "example.BMulConst", role: "task", params: {}, x: 300, y: 60 },
-        { id: "c_sub", type: "example.CSubConst", role: "task", params: { delay_ms: 2 }, x: 300, y: 180 },
-        { id: "d_mul", type: "example.DMulConst", role: "task", params: {}, x: 300, y: 300 },
-        { id: "e_div", type: "example.EDivConst", role: "task", params: { delay_ms: 2 }, x: 520, y: 40 },
-        { id: "f_mul", type: "example.FMulConst", role: "task", params: {}, x: 520, y: 160 },
-        { id: "g_add", type: "example.GAdd", role: "task", params: {}, x: 520, y: 300 },
-        { id: "h_add", type: "example.HAdd", role: "task", params: {}, x: 760, y: 160 },
-        { id: "i_add", type: "example.IAdd", role: "task", params: {}, x: 1000, y: 200 },
-        { id: "output", type: "example.Output", role: "output", params: { delay_ms: 2 }, x: 1240, y: 200 }
-      ],
-      edges: [
-        { from: "input", from_port: "out", to: "b_mul", to_port: "in" },
-        { from: "input", from_port: "out", to: "c_sub", to_port: "in" },
-        { from: "input", from_port: "out", to: "d_mul", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "e_div", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "f_mul", to_port: "in" },
-        { from: "b_mul", from_port: "out", to: "g_add", to_port: "b" },
-        { from: "c_sub", from_port: "out", to: "g_add", to_port: "c" },
-        { from: "d_mul", from_port: "out", to: "g_add", to_port: "d" },
-        { from: "e_div", from_port: "out", to: "h_add", to_port: "e" },
-        { from: "f_mul", from_port: "out", to: "h_add", to_port: "f" },
-        { from: "g_add", from_port: "out", to: "h_add", to_port: "g" },
-        { from: "h_add", from_port: "out", to: "i_add", to_port: "h" },
-        { from: "d_mul", from_port: "out", to: "i_add", to_port: "d" },
-        { from: "i_add", from_port: "out", to: "output", to_port: "in" }
-      ]
     };
 
     function descriptor(type) {
@@ -891,19 +907,24 @@
 
     // 将画布序列化为图编译器消费的配置合约。
     function graphConfig() {
+      const nodeParams = {};
+      const positions = {};
+      state.nodes.forEach(node => {
+        if (Object.keys(node.params || {}).length) nodeParams[node.id] = { ...node.params };
+        positions[node.id] = { x: Math.round(node.x || 0), y: Math.round(node.y || 0) };
+      });
       return {
         runtime: {
           thread_pool_size: state.runtime.threadPoolSize,
           max_active_packets: state.runtime.maxActivePackets
         },
+        node_params: nodeParams,
+        ui: { positions },
         nodes: state.nodes.map(n => ({
           id: n.id,
           type: n.type,
           role: n.role,
-          ...(n.context ? { context: n.context } : {}),
-          params: n.params || {},
-          x: Math.round(n.x || 0),
-          y: Math.round(n.y || 0)
+          ...(n.context ? { context: n.context } : {})
         })),
         edges: state.edges.map(e => ({
           from: e.from,
@@ -912,6 +933,100 @@
           to_port: e.to_port
         }))
       };
+    }
+
+    function clearPreviewMedia(media, empty, message) {
+      media.hidden = true;
+      media.removeAttribute("src");
+      media.dataset.previewSource = "";
+      empty.hidden = false;
+      empty.textContent = message;
+    }
+
+    function setPreviewMedia(media, empty, url, message) {
+      if (!url) {
+        clearPreviewMedia(media, empty, message);
+        return;
+      }
+      const source = `${url}${url.includes("?") ? "&" : "?"}preview=${state.preview.version}`;
+      if (media.dataset.previewSource === source) return;
+      media.dataset.previewSource = source;
+      const show = () => {
+        media.hidden = false;
+        empty.hidden = true;
+      };
+      if (media.tagName === "VIDEO") media.onloadeddata = show;
+      else media.onload = show;
+      media.onerror = () => clearPreviewMedia(media, empty, "预览暂不可用");
+      if (media.tagName === "VIDEO") {
+        const poster = media.closest(".node-preview")?.dataset.posterUrl || "";
+        media.poster = poster ? `${poster}${poster.includes("?") ? "&" : "?"}preview=${state.preview.version}` : "";
+        if (poster) {
+          media.hidden = false;
+          empty.hidden = true;
+        }
+      }
+      media.src = source;
+    }
+
+    function updateNodePreviews() {
+      el.canvas.querySelectorAll(".node[data-preview-role]").forEach(node => {
+        const media = node.querySelector("[data-preview-media]");
+        const empty = node.querySelector("[data-preview-empty]");
+        const role = node.dataset.previewRole;
+        const url = role === "input" ? state.preview.inputUrl : state.preview.outputAvailable ? state.preview.outputUrl : "";
+        const poster = role === "input" ? state.preview.inputPoster : state.preview.outputAvailable ? state.preview.outputPoster : "";
+        node.querySelector(".node-preview")?.setAttribute("data-poster-url", poster);
+        const message = role === "input" ? "输入预览不可用" : "运行完成后显示";
+        setPreviewMedia(media, empty, url, message);
+      });
+    }
+
+    async function refreshPreview(showOutput) {
+      if (!state.nodes.some(node => previewRoleForNode(node.type))) {
+        state.preview = {
+          inputUrl: "", inputKind: "image", inputPoster: "", outputUrl: "", outputKind: "image", outputPoster: "",
+          outputAvailable: false, version: Date.now()
+        };
+        updateNodePreviews();
+        return;
+      }
+      try {
+        const response = await fetch("/api/preview/resolve", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(graphConfig())
+        });
+        const data = await response.json();
+        if (!response.ok || !data.ok) throw new Error(data.error || "预览解析失败");
+
+        if (!data.supported) {
+          state.preview = {
+            inputUrl: "", inputKind: "image", inputPoster: "", outputUrl: "", outputKind: "image", outputPoster: "",
+            outputAvailable: false, version: Date.now()
+          };
+          updateNodePreviews();
+          return;
+        }
+        const output = showOutput && data.output && data.output.available ? data.output : null;
+        state.preview = {
+          inputUrl: data.input ? data.input.url : "",
+          inputKind: data.input ? data.input.kind || "image" : "image",
+          inputPoster: data.input ? data.input.poster_url || "" : "",
+          outputUrl: output ? output.url : "",
+          outputKind: output ? output.kind || "image" : "image",
+          outputPoster: output ? output.poster_url || "" : "",
+          outputAvailable: Boolean(output),
+          version: Date.now()
+        };
+        updateNodePreviews();
+      } catch (error) {
+        state.preview = {
+          inputUrl: "", inputKind: "image", inputPoster: "", outputUrl: "", outputKind: "image", outputPoster: "",
+          outputAvailable: false, version: Date.now()
+        };
+        updateNodePreviews();
+      }
     }
 
     function unavailableNodeTypes() {
@@ -933,19 +1048,34 @@
 
     function loadGraph(graph) {
       const runtime = graph.runtime || {};
+      const nodeParams = graph.node_params || {};
+      const positions = graph.ui && graph.ui.positions ? graph.ui.positions : {};
       state.runtime = {
         threadPoolSize: Number.isInteger(runtime.thread_pool_size) && runtime.thread_pool_size >= 0 ? runtime.thread_pool_size : 0,
         maxActivePackets: Number.isInteger(runtime.max_active_packets) && runtime.max_active_packets >= 0 ? runtime.max_active_packets : 0
       };
-      state.nodes = graph.nodes.map(n => ({ x: 80, y: 80, params: {}, ...n }));
-      state.edges = graph.edges.map(e => ({ ...e }));
+      state.nodes = (graph.nodes || []).map((node, index) => {
+        const position = positions[node.id] || {};
+        return {
+          ...node,
+          params: { ...(node.params || {}), ...(nodeParams[node.id] || {}) },
+          x: Number.isFinite(position.x) ? position.x : Number.isFinite(node.x) ? node.x : 80 + (index % 4) * 230,
+          y: Number.isFinite(position.y) ? position.y : Number.isFinite(node.y) ? node.y : 80 + Math.floor(index / 4) * 130
+        };
+      });
+      state.edges = (graph.edges || []).map(e => ({ ...e }));
       state.selectedNodeId = state.nodes[0] ? state.nodes[0].id : null;
       state.connectionDrag = null;
       state.errorNodeId = null;
       state.errorParamName = null;
       state.errorContext = false;
+      state.preview = {
+        inputUrl: "", inputKind: "image", inputPoster: "", outputUrl: "", outputKind: "image", outputPoster: "",
+        outputAvailable: false, version: Date.now()
+      };
       invalidateCompiledGraph();
       render();
+      refreshPreview(false);
     }
 
     function invalidateCompiledGraph() {
@@ -985,10 +1115,7 @@
         const response = await fetch(`/api/graphs/load/${encodeURIComponent(name)}`);
         if (!response.ok) throw new Error(await response.text());
         const graph = await response.json();
-        loadGraph({
-          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
-          edges: graph.edges || []
-        });
+        loadGraph(graph);
         el.jsonSaveName.value = name;
         setResult(`已加载 ${name}。`);
       } catch (err) {
@@ -1084,9 +1211,11 @@
         groups.get(l).push(n);
       });
       [...groups.entries()].forEach(([l, nodes]) => {
-        nodes.forEach((n, i) => {
+        let y = 70;
+        nodes.forEach(n => {
           n.x = 70 + l * 240;
-          n.y = 70 + i * 125;
+          n.y = y;
+          y += previewRoleForNode(n.type) ? 250 : 125;
         });
       });
       render();
@@ -1218,8 +1347,9 @@
           button.className = "graph-item";
           const available = graph.available !== false;
           button.disabled = !available;
-          button.title = available ? "" : "当前环境未检测到 OpenCV";
-          button.innerHTML = `<span>${escapeHtml(graph.name)}</span><small>${available ? "一键导入" : "需要 OpenCV"}</small>`;
+          const requirement = graph.requires === "rknn" ? "RKNN" : graph.requires === "opencv" ? "OpenCV" : "能力";
+          button.title = available ? "" : `当前环境未检测到 ${requirement}`;
+          button.innerHTML = `<span>${escapeHtml(graph.name)}</span><small>${available ? "一键导入" : `需要 ${requirement}`}</small>`;
           if (available) button.onclick = () => loadGraphFromServer(graph.name);
           itemWrap.appendChild(button);
         });
@@ -1231,12 +1361,56 @@
       }
     }
 
+    function previewRoleForNode(type) {
+      if (type === "source.ImageDirectory.Input" || type === "source.VideoFile.Input") return "input";
+      if (type === "output.DetectionDirectory.Output" ||
+          type === "output.SegmentationDirectory.Output" ||
+          type === "output.DeepSORTVideo.Output") return "output";
+      return "";
+    }
+
+    function nodePreviewMarkup(role, type) {
+      if (!role) return "";
+      const label = role === "input" ? "输入示例" : "输出示例";
+      const isVideo = type === "source.VideoFile.Input" || type === "output.DeepSORTVideo.Output";
+      const empty = role === "input" ? (isVideo ? "选择 MP4 文件后显示" : "选择图片目录后显示") : "运行完成后显示";
+      const media = isVideo
+        ? `<video data-preview-media controls muted preload="none" hidden></video>`
+        : `<img data-preview-media alt="${label}" hidden>`;
+      return `
+        <div class="node-preview" data-preview-role="${role}">
+          <div class="node-preview-label">${label}</div>
+          <div class="node-preview-frame">
+            ${media}
+            <span data-preview-empty class="node-preview-empty">${empty}</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function resizeCanvasToNodes() {
+      const margin = 120;
+      let width = el.canvasWrap.clientWidth;
+      let height = el.canvasWrap.clientHeight;
+      el.canvas.querySelectorAll(".node").forEach(node => {
+        width = Math.max(width, node.offsetLeft + node.offsetWidth + margin);
+        height = Math.max(height, node.offsetTop + node.offsetHeight + margin);
+      });
+      el.canvas.style.width = `${Math.ceil(width)}px`;
+      el.canvas.style.height = `${Math.ceil(height)}px`;
+    }
+
     function renderNodes() {
       [...el.canvas.querySelectorAll(".node")].forEach(node => node.remove());
       state.nodes.forEach(n => {
         const desc = descriptor(n.type);
+        const previewRole = previewRoleForNode(n.type);
         const node = document.createElement("div");
         node.className = "node";
+        if (previewRole) {
+          node.classList.add("has-preview");
+          node.dataset.previewRole = previewRole;
+        }
         if (state.selectedNodeId === n.id) node.classList.add("selected");
         if (state.errorNodeId === n.id) node.classList.add("error");
         node.style.left = `${n.x}px`;
@@ -1254,6 +1428,7 @@
             <div>${inputs}</div>
             <div>${outputs}</div>
           </div>
+          ${nodePreviewMarkup(previewRole, n.type)}
         `;
 
         node.querySelector(".node-head").addEventListener("mousedown", ev => startDrag(ev, n.id));
@@ -1274,6 +1449,8 @@
         });
         el.canvas.appendChild(node);
       });
+      resizeCanvasToNodes();
+      updateNodePreviews();
     }
 
     function portMarkup(nodeId, port, kind) {
@@ -1503,6 +1680,10 @@
           state.errorParamName = null;
           invalidateCompiledGraph();
           syncJson();
+          if ((input.dataset.param === "directory" || input.dataset.param === "path") &&
+              previewRoleForNode(node.type)) {
+            refreshPreview(false);
+          }
         };
       });
       el.inspector.querySelectorAll("[data-remove-edge]").forEach(button => {
@@ -1603,10 +1784,7 @@
     function applyJson() {
       try {
         const graph = JSON.parse(el.jsonText.value);
-        loadGraph({
-          nodes: (graph.nodes || []).map((n, i) => ({ x: 80 + (i % 4) * 230, y: 80 + Math.floor(i / 4) * 130, params: {}, ...n })),
-          edges: graph.edges || []
-        });
+        loadGraph(graph);
         setResult("JSON 已应用。");
       } catch (err) {
         setResult(`JSON 解析失败：${err.message}`, true);
@@ -1718,6 +1896,8 @@
         graphId = compiled.graph_id;
       }
 
+      // 预览请求只读取示例文件，不参与图运行和数据包调度。
+      await refreshPreview(false);
       setResult(`正在运行 ${graphId}...`);
       const response = await fetch(`/api/pipeline/run/${encodeURIComponent(graphId)}`, {
         method: "POST",
@@ -1732,6 +1912,7 @@
         state.latestProfilerSnapshot = data.profiler_snapshot;
         updateProfilerButton();
       }
+      if (data.ok) await refreshPreview(true);
       setResult(JSON.stringify(data, null, 2), !data.ok);
     }
 
@@ -1770,7 +1951,24 @@
       ev.preventDefault();
     }
 
+    el.canvas.addEventListener("mousedown", ev => {
+      if (ev.button !== 0 || ev.target !== el.canvas) return;
+      state.canvasPanning = {
+        startX: ev.clientX,
+        startY: ev.clientY,
+        scrollLeft: el.canvasWrap.scrollLeft,
+        scrollTop: el.canvasWrap.scrollTop
+      };
+      el.canvasWrap.classList.add("panning");
+      ev.preventDefault();
+    });
+
     window.addEventListener("mousemove", ev => {
+      if (state.canvasPanning) {
+        el.canvasWrap.scrollLeft = state.canvasPanning.scrollLeft - (ev.clientX - state.canvasPanning.startX);
+        el.canvasWrap.scrollTop = state.canvasPanning.scrollTop - (ev.clientY - state.canvasPanning.startY);
+        return;
+      }
       if (state.connectionDrag) {
         const point = canvasPoint(ev);
         state.connectionDrag.x = point.x;
@@ -1787,11 +1985,16 @@
           domNode.style.left = `${node.x}px`;
           domNode.style.top = `${node.y}px`;
         }
+        resizeCanvasToNodes();
         renderEdges();
       }
     });
 
     window.addEventListener("mouseup", ev => {
+      if (state.canvasPanning) {
+        state.canvasPanning = null;
+        el.canvasWrap.classList.remove("panning");
+      }
       if (state.connectionDrag) {
         const target = document.elementFromPoint(ev.clientX, ev.clientY);
         const port = target ? target.closest(".port.input") : null;
@@ -1802,7 +2005,10 @@
       }
       state.dragging = null;
     });
-    window.addEventListener("resize", renderEdges);
+    window.addEventListener("resize", () => {
+      resizeCanvasToNodes();
+      renderEdges();
+    });
     window.addEventListener("keydown", ev => {
       if (ev.key !== "Delete" && ev.key !== "Backspace") return;
       const target = ev.target;
@@ -1829,8 +2035,9 @@
       syncJson();
       updateProfilerButton();
       updateProfilingToggle();
-      const opencvStatus = state.capabilities.opencv ? "OpenCV 可用" : "OpenCV 不可用";
-      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线，${opencvStatus}${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
+      const capabilities = [state.capabilities.opencv ? "OpenCV 可用" : "OpenCV 不可用"];
+      if (state.capabilities.rknn) capabilities.push("RKNN 可用");
+      el.status.textContent = `${state.nodes.length} 个节点，${state.edges.length} 条连线，${capabilities.join("，")}${state.compiledGraphId ? `，已编译 ${state.compiledGraphId}` : ""}`;
     }
 
     function escapeHtml(value) {
@@ -1870,14 +2077,15 @@
       fetch("/api/contexts").then(r => r.json()),
       fetch("/api/health").then(r => r.json())
     ])
-      .then(([nodeData, contextData, healthData]) => {
+      .then(async ([nodeData, contextData, healthData]) => {
         state.descriptors = nodeData.nodes || [];
         state.contexts = contextData.contexts || [];
-        state.capabilities = { opencv: false, profiling: false, ...(healthData.capabilities || {}) };
+        state.capabilities = { opencv: false, rknn: false, profiling: false, ...(healthData.capabilities || {}) };
         state.profilingEnabled = healthData.profiler && healthData.profiler.enabled === true;
         const hasImage = state.capabilities.opencv && state.descriptors.some(d => d.type === "image.Input");
-        loadGraph(hasImage ? imageDemo : exampleDemo);
-        refreshGraphList();
+        await refreshGraphList();
+        const requestedGraph = new URLSearchParams(window.location.search).get("graph");
+        await loadGraphFromServer(requestedGraph || (hasImage ? "image_graph" : "example_graph"));
         refreshLatestProfiler();
         setResult(hasImage ? "就绪。OpenCV 图像节点可用。" : "就绪。未检测到 OpenCV，图像节点不可用。");
       })

@@ -52,16 +52,6 @@ private:
 
 } // 匿名命名空间
 
-ExamplePipelineRunResult runExamplePipelineFromJson(const GryFlux::NodeRegistry &registry,
-                                                    const GryFlux::ContextRegistry &contextRegistry,
-                                                    const std::string &graphJson,
-                                                    size_t packetCount)
-{
-    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
-    auto compiled = runtime.compileJson(graphJson);
-    return runExamplePipelineFromCompiled(registry, contextRegistry, compiled, packetCount);
-}
-
 ExamplePipelineRunResult runExamplePipelineFromCompiled(const GryFlux::NodeRegistry &registry,
                                                         const GryFlux::ContextRegistry &contextRegistry,
                                                         const GryFlux::CompiledGraph &compiled,
@@ -72,7 +62,7 @@ ExamplePipelineRunResult runExamplePipelineFromCompiled(const GryFlux::NodeRegis
 
     GryFlux::PipelineComponents components;
     components.source = std::make_shared<SimpleDataSource>(static_cast<int>(packetCount), kProducerTimeMs);
-    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes);
+    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes, compiled.contextParams);
     components.consumer = consumer;
     components.packetCount = packetCount;
 

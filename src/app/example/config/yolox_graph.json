@@ -1,0 +1,72 @@
+{
+  "runtime": {
+    "thread_pool_size": 8,
+    "max_active_packets": 8
+  },
+  "node_params": {
+    "input": {
+      "directory": "data/dataset"
+    },
+    "preprocess": {
+      "model_width": 640,
+      "model_height": 640,
+      "padding_value": 114
+    },
+    "inference": {
+      "model_path": "data/model/yolox.rknn",
+      "npu_instances": 3
+    },
+    "postprocess": {
+      "class_count": 80,
+      "confidence_threshold": 0.25,
+      "nms_threshold": 0.45,
+      "max_detections": 128
+    },
+    "output": {
+      "directory": "output"
+    }
+  },
+  "ui": {
+    "positions": {
+      "input": { "x": 80, "y": 120 },
+      "preprocess": { "x": 320, "y": 120 },
+      "inference": { "x": 560, "y": 120 },
+      "postprocess": { "x": 800, "y": 120 },
+      "output": { "x": 1040, "y": 120 }
+    }
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "type": "source.ImageDirectory.Input",
+      "role": "input"
+    },
+    {
+      "id": "preprocess",
+      "type": "preprocess.Letterbox",
+      "role": "task"
+    },
+    {
+      "id": "inference",
+      "type": "inference.RKNN",
+      "role": "task",
+      "context": "inference.rknn"
+    },
+    {
+      "id": "postprocess",
+      "type": "postprocess.YoloX",
+      "role": "task"
+    },
+    {
+      "id": "output",
+      "type": "output.DetectionDirectory.Output",
+      "role": "output"
+    }
+  ],
+  "edges": [
+    { "from": "input", "from_port": "image", "to": "preprocess", "to_port": "image" },
+    { "from": "preprocess", "from_port": "tensor", "to": "inference", "to_port": "tensor" },
+    { "from": "inference", "from_port": "tensor", "to": "postprocess", "to_port": "tensor" },
+    { "from": "postprocess", "from_port": "detections", "to": "output", "to_port": "detections" }
+  ]
+}

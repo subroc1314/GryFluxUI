@@ -80,7 +80,7 @@ SlotPipelineRunResult runSlotPipelineFromCompiled(const GryFlux::NodeRegistry &r
 
     GryFlux::PipelineComponents components;
     components.source = std::make_shared<SlotPacketSource>(packetCount, compiled.slotCounts);
-    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes);
+    components.resourcePool = contextRegistry.createResourcePool(compiled.requiredContextTypes, compiled.contextParams);
     components.consumer = consumer;
     components.packetCount = packetCount;
 
@@ -98,16 +98,6 @@ SlotPipelineRunResult runSlotPipelineFromCompiled(const GryFlux::NodeRegistry &r
     result.durationMs = stats.durationMs;
     result.throughputPps = stats.throughputPps;
     return result;
-}
-
-SlotPipelineRunResult runSlotPipelineFromJson(const GryFlux::NodeRegistry &registry,
-                                              const GryFlux::ContextRegistry &contextRegistry,
-                                              const std::string &graphJson,
-                                              size_t packetCount)
-{
-    GryFlux::PipelineRuntime runtime(registry, contextRegistry);
-    auto compiled = runtime.compileJson(graphJson);
-    return runSlotPipelineFromCompiled(registry, contextRegistry, compiled, packetCount);
 }
 
 std::string slotPipelineRunResultToJson(const SlotPipelineRunResult &result)

@@ -636,16 +636,19 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     ResolvedContextMap resolvedContexts;
     std::vector<std::string> requiredContextTypes;
     std::unordered_set<std::string> requiredContextSet;
+    std::unordered_map<std::string, NodeParams> contextParams;
 
     for (const auto &node : config.nodes)
     {
         const auto &desc = registry_.descriptor(node.type);
+        const auto effectiveParams = effectiveNodeParams(node, desc);
         const auto contextType = resolveNodeContext(node, desc, contextRegistry_);
         resolvedContexts.emplace(node.id, contextType);
-        buildContexts.emplace(node.id, NodeBuildContext(effectiveNodeParams(node, desc), contextType));
+        buildContexts.emplace(node.id, NodeBuildContext(effectiveParams, contextType));
         if (!contextType.empty() && requiredContextSet.emplace(contextType).second)
         {
             requiredContextTypes.push_back(contextType);
+            contextParams.emplace(contextType, effectiveParams);
         }
         for (const auto &output : desc.outputs)
         {
@@ -726,6 +729,8 @@ CompiledGraph GraphCompiler::compile(const GraphConfig &config) const
     compiled.slotCounts = slotCounts;
     compiled.topologicalNodeIds = topoOrder;
     compiled.requiredContextTypes = std::move(requiredContextTypes);
+    compiled.contextParams = std::move(contextParams);
+    compiled.config = config;
     compiled.runtime = config.runtime;
     return compiled;
 }

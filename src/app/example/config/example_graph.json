@@ -3,14 +3,31 @@
     "thread_pool_size": 0,
     "max_active_packets": 0
   },
+  "node_params": {
+    "input": { "delay_ms": 2 },
+    "c_sub": { "delay_ms": 2 },
+    "e_div": { "delay_ms": 2 },
+    "output": { "delay_ms": 2 }
+  },
+  "ui": {
+    "positions": {
+      "input": { "x": 80, "y": 150 },
+      "b_mul": { "x": 300, "y": 60 },
+      "c_sub": { "x": 300, "y": 180 },
+      "d_mul": { "x": 300, "y": 300 },
+      "e_div": { "x": 520, "y": 40 },
+      "f_mul": { "x": 520, "y": 160 },
+      "g_add": { "x": 520, "y": 300 },
+      "h_add": { "x": 760, "y": 160 },
+      "i_add": { "x": 1000, "y": 200 },
+      "output": { "x": 1240, "y": 200 }
+    }
+  },
   "nodes": [
     {
       "id": "input",
       "type": "example.Input",
-      "role": "input",
-      "params": {
-        "delay_ms": 2
-      }
+      "role": "input"
     },
     {
       "id": "b_mul",
@@ -21,10 +38,7 @@
     {
       "id": "c_sub",
       "type": "example.CSubConst",
-      "role": "task",
-      "params": {
-        "delay_ms": 2
-      }
+      "role": "task"
     },
     {
       "id": "d_mul",
@@ -35,10 +49,7 @@
     {
       "id": "e_div",
       "type": "example.EDivConst",
-      "role": "task",
-      "params": {
-        "delay_ms": 2
-      }
+      "role": "task"
     },
     {
       "id": "f_mul",
@@ -67,10 +78,7 @@
     {
       "id": "output",
       "type": "example.Output",
-      "role": "output",
-      "params": {
-        "delay_ms": 2
-      }
+      "role": "output"
     }
   ],
   "edges": [

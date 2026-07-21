@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 namespace GryFlux
 {
@@ -27,6 +28,10 @@ struct CompiledGraph
     SlotCounts slotCounts;
     std::vector<std::string> topologicalNodeIds;
     std::vector<std::string> requiredContextTypes;
+    // 运行时创建设备资源时，Context 工厂也可以取得节点的最终参数。
+    std::unordered_map<std::string, NodeParams> contextParams;
+    // 保存已校验的源配置，供数据源和输出等专用管线组件读取。
+    GraphConfig config;
     GraphRuntimeConfig runtime;
 };
 

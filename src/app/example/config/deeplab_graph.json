@@ -1,0 +1,70 @@
+{
+  "runtime": {
+    "thread_pool_size": 8,
+    "max_active_packets": 8
+  },
+  "node_params": {
+    "input": {
+      "directory": "data/deeplab_dateset"
+    },
+    "preprocess": {
+      "model_width": 513,
+      "model_height": 513,
+      "padding_value": 114
+    },
+    "inference": {
+      "model_path": "data/model/deeplab-v3-plus-mobilenet-v2.rknn",
+      "npu_instances": 3
+    },
+    "postprocess": {
+      "class_count": 21
+    },
+    "output": {
+      "directory": "output",
+      "overlay_alpha": 0.4
+    }
+  },
+  "ui": {
+    "positions": {
+      "input": { "x": 80, "y": 120 },
+      "preprocess": { "x": 320, "y": 120 },
+      "inference": { "x": 560, "y": 120 },
+      "postprocess": { "x": 800, "y": 120 },
+      "output": { "x": 1040, "y": 120 }
+    }
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "type": "source.ImageDirectory.Input",
+      "role": "input"
+    },
+    {
+      "id": "preprocess",
+      "type": "preprocess.Letterbox",
+      "role": "task"
+    },
+    {
+      "id": "inference",
+      "type": "inference.RKNN",
+      "role": "task",
+      "context": "inference.rknn"
+    },
+    {
+      "id": "postprocess",
+      "type": "postprocess.SemanticArgmax",
+      "role": "task"
+    },
+    {
+      "id": "output",
+      "type": "output.SegmentationDirectory.Output",
+      "role": "output"
+    }
+  ],
+  "edges": [
+    { "from": "input", "from_port": "image", "to": "preprocess", "to_port": "image" },
+    { "from": "preprocess", "from_port": "tensor", "to": "inference", "to_port": "tensor" },
+    { "from": "inference", "from_port": "tensor", "to": "postprocess", "to_port": "tensor" },
+    { "from": "postprocess", "from_port": "mask", "to": "output", "to_port": "mask" }
+  ]
+}

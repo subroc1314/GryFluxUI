@@ -1,0 +1,104 @@
+{
+  "runtime": {
+    "thread_pool_size": 8,
+    "max_active_packets": 4
+  },
+  "node_params": {
+    "input": {
+      "path": "data/deepsort_dataset/crossroad.mp4"
+    },
+    "det_preprocess": {
+      "model_width": 640,
+      "model_height": 640,
+      "padding_value": 114
+    },
+    "det_inference": {
+      "model_path": "data/model/yolox.rknn",
+      "npu_instances": 3
+    },
+    "det_postprocess": {
+      "class_count": 80,
+      "confidence_threshold": 0.3,
+      "nms_threshold": 0.45,
+      "max_detections": 100
+    },
+    "reid_preprocess": {
+      "model_width": 128,
+      "model_height": 256,
+      "max_crops": 100
+    },
+    "reid_inference": {
+      "model_path": "data/model/osnet_x0_25_market1501_i8.rknn",
+      "npu_instances": 3,
+      "feature_dimension": 512
+    },
+    "output": {
+      "path": "output/yolox_deepsort.mp4",
+      "feature_dimension": 512,
+      "max_cosine_distance": 0.4,
+      "nn_budget": 100,
+      "max_age": 30,
+      "n_init": 3
+    }
+  },
+  "ui": {
+    "positions": {
+      "input": { "x": 40, "y": 250 },
+      "det_preprocess": { "x": 280, "y": 80 },
+      "det_inference": { "x": 500, "y": 80 },
+      "det_postprocess": { "x": 720, "y": 80 },
+      "reid_preprocess": { "x": 500, "y": 330 },
+      "reid_inference": { "x": 720, "y": 330 },
+      "output": { "x": 930, "y": 190 }
+    }
+  },
+  "nodes": [
+    {
+      "id": "input",
+      "type": "source.VideoFile.Input",
+      "role": "input"
+    },
+    {
+      "id": "det_preprocess",
+      "type": "preprocess.Letterbox",
+      "role": "task"
+    },
+    {
+      "id": "det_inference",
+      "type": "inference.RKNN",
+      "role": "task",
+      "context": "inference.rknn"
+    },
+    {
+      "id": "det_postprocess",
+      "type": "postprocess.YoloX",
+      "role": "task"
+    },
+    {
+      "id": "reid_preprocess",
+      "type": "preprocess.ReIDCrop",
+      "role": "task"
+    },
+    {
+      "id": "reid_inference",
+      "type": "inference.RKNNReID",
+      "role": "task",
+      "context": "inference.reid.rknn"
+    },
+    {
+      "id": "output",
+      "type": "output.DeepSORTVideo.Output",
+      "role": "output"
+    }
+  ],
+  "edges": [
+    { "from": "input", "from_port": "image", "to": "det_preprocess", "to_port": "image" },
+    { "from": "det_preprocess", "from_port": "tensor", "to": "det_inference", "to_port": "tensor" },
+    { "from": "det_inference", "from_port": "tensor", "to": "det_postprocess", "to_port": "tensor" },
+    { "from": "input", "from_port": "image", "to": "reid_preprocess", "to_port": "image" },
+    { "from": "det_postprocess", "from_port": "detections", "to": "reid_preprocess", "to_port": "detections" },
+    { "from": "reid_preprocess", "from_port": "crops", "to": "reid_inference", "to_port": "crops" },
+    { "from": "det_postprocess", "from_port": "detections", "to": "output", "to_port": "detections" },
+    { "from": "reid_inference", "from_port": "features", "to": "output", "to_port": "features" }
+  ]
+}

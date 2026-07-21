@@ -4,6 +4,7 @@
  *************************************************************************************************************************/
 
 #include "framework/graph_config_loader.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <fstream>
@@ -576,6 +577,33 @@ GraphConfig GraphConfigLoader::loadJsonString(const std::string &content)
     for (const auto &node : nodes.arrayValue)
     {
         config.nodes.push_back(parseNode(node));
+    }
+
+    if (const JsonValue *nodeParams = optionalField(root, "node_params"))
+    {
+        if (nodeParams->type != JsonValue::Type::Object)
+        {
+            throw GraphConfigException("schema.field_type",
+                                       "Graph config field 'node_params' must be an object",
+                                       "node_params");
+        }
+        for (const auto &entry : nodeParams->objectValue)
+        {
+            auto nodeIt = std::find_if(config.nodes.begin(), config.nodes.end(), [&entry](const ConfigNode &node) {
+                return node.id == entry.first;
+            });
+            if (nodeIt == config.nodes.end())
+            {
+                throw GraphConfigException("schema.unknown_node",
+                                           "Top-level node_params references unknown node '" + entry.first + "'",
+                                           entry.first);
+            }
+            const auto overrides = parseParams(entry.second);
+            for (const auto &param : overrides.values())
+            {
+                nodeIt->params.set(param.first, param.second);
+            }
+        }
     }
 
     config.edges.reserve(edges.arrayValue.size());

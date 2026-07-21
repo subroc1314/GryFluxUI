@@ -136,6 +136,8 @@ cmake -S . -B build -DGRYFLUX_ENABLE_PROFILING=OFF
 http://127.0.0.1:18080/
 ```
 
+图片目录输入节点会在节点框内显示第一张输入图片，对应的图片输出节点在运行完成后显示结果。非图片节点不会保留预览区域；预览通过独立 HTTP 请求读取已生成的文件，不进入图运行和推理调度路径。
+
 选中画布节点后可按 `Delete` 或 `Backspace` 即可删除；
 
 ### 无 UI 运行
@@ -194,6 +196,9 @@ pkill -f gryflux_studio
 
 - `GET /`：打开 GryFluxUI。
 - `GET /api/health`：健康检查和运行能力（OpenCV、profiling）。
+- `GET /api/preview/file/<path>`：读取项目目录内受控的预览图片或 MP4。
+- `GET /api/preview/frame/<path>`：读取 MP4 的首帧 JPEG，用于浏览器预览海报。
+- `POST /api/preview/resolve`：解析当前图片图的输入示例和输出示例。
 - `GET /api/nodes`：获取节点库描述。
 - `GET /api/contexts`：获取 Context 实现、契约及默认项。
 - `GET /api/profiler/snapshots`：列出 profiler 快照和容量限制。
@@ -215,6 +220,8 @@ pkill -f gryflux_studio
 ---
 
 ## 新增自定义节点
+
+节点、Context、Packet、Source/Consumer 和 CMake 的完整开发指南见 [`src/node_library/README.md`](src/node_library/README.md)。节点开发辅助接口位于 `include/framework/node_library.h`，可减少端口、参数和工厂注册样板代码。
 
 推荐把节点放入 `src/node_library/<your_library>`。一个节点进入 GryFluxUI 通常需要三部分：
 
@@ -251,7 +258,6 @@ src/node_library/example/nodes/
 
 节点描述只声明逻辑契约，例如 `model.inference`；`model.rknn` 与 `model.tensorrt` 分别在 `ContextRegistry` 注册，并声明自己提供该契约。没有写 `context` 的旧图会使用契约的默认实现。实现不存在、契约不匹配或契约没有默认实现时，图会在编译阶段报错，不会等到运行后才失败。
 
-同一节点要跨 RK3588 和 Orin 复用，节点应依赖共同的 C++ 接口（例如 `InferenceContext`），RKNN Context 和 TensorRT Context 都实现该接口。节点执行时只使用 `InferenceContext`，不要分别强转为 RKNN 或 TensorRT 的具体类。Context 工厂负责创建设备实例；运行时只为当前编译图实际选中的实现创建资源池。
 
 示例提供以下可切换实现，可直接在 UI 中验证：
 
