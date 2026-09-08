@@ -66,6 +66,7 @@ namespace GryFlux
                 outputQueue_.push(std::move(it->second));
                 activePackets_.erase(it);
                 activePacketCount_.fetch_sub(1, std::memory_order_release);
+                activePacketsCv_.notify_one();
             } });
 
         LOG.info("AsyncGraphProcessor created with thread pool size %zu, max active packets %zu",
@@ -99,7 +100,19 @@ namespace GryFlux
         }
 
         isRunning_.store(false, std::memory_order_release);
+        activePacketsCv_.notify_all();
         LOG.info("AsyncGraphProcessor stopped");
+    }
+
+    bool AsyncGraphProcessor::waitForAvailableSlot()
+    {
+        std::unique_lock<std::mutex> lock(activePacketsMutex_);
+        activePacketsCv_.wait(lock, [this]
+                              {
+                                  return !isRunning_.load(std::memory_order_acquire) ||
+                                         activePacketCount_.load(std::memory_order_acquire) < maxActivePackets_;
+                              });
+        return isRunning_.load(std::memory_order_acquire);
     }
 
     void AsyncGraphProcessor::submitPacket(std::unique_ptr<DataPacket> packet)

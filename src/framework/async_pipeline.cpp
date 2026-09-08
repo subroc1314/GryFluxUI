@@ -81,6 +81,7 @@ namespace GryFlux
         LOG.info("Stopping AsyncPipeline...");
         running_.store(false, std::memory_order_release);
         source_->requestStop();
+        processor_->stop();
 
         if (producerThread_.joinable())
         {
@@ -91,8 +92,6 @@ namespace GryFlux
         {
             consumerThread_.join();
         }
-
-        processor_->stop();
     }
 
     void AsyncPipeline::producerThread()
@@ -103,12 +102,7 @@ namespace GryFlux
 
         while (running_.load(std::memory_order_acquire) && source_->hasMore())
         {
-            while (running_.load(std::memory_order_acquire) && processor_->getActivePacketCount() >= processor_->getMaxActivePackets())
-            {
-                std::this_thread::yield();
-            }
-
-            if (!running_.load(std::memory_order_acquire))
+            if (!running_.load(std::memory_order_acquire) || !processor_->waitForAvailableSlot())
             {
                 break;
             }

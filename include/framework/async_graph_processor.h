@@ -25,6 +25,7 @@
 #include <functional>
 #include <unordered_map>
 #include <mutex>
+#include <condition_variable>
 #include <chrono>
 #include <atomic>
 
@@ -114,6 +115,13 @@ namespace GryFlux
         size_t getActivePacketCount() const;
 
         /**
+         * @brief 等待直到有可用的活跃数据包槽位，或处理器停止
+         *
+         * @return true 有可用槽位；false 处理器已停止
+         */
+        bool waitForAvailableSlot();
+
+        /**
          * @brief 获取最大活跃数据包数量
          */
         size_t getMaxActivePackets() const { return maxActivePackets_; }
@@ -128,6 +136,7 @@ namespace GryFlux
         // 活跃数据包的所有权管理
         std::unordered_map<DataPacket*, std::unique_ptr<DataPacket>> activePackets_;
         mutable std::mutex activePacketsMutex_;
+        std::condition_variable activePacketsCv_;
         std::atomic<size_t> activePacketCount_{0};
 
         size_t maxActivePackets_;  // 最大活跃数据包数
